@@ -846,6 +846,8 @@ async function showCoupon(){
  if(passTimer){clearInterval(passTimer);passTimer=null}
  if(passReturnTimer){clearTimeout(passReturnTimer);passReturnTimer=null}
  if(dtTimer){clearInterval(dtTimer);dtTimer=null}
+ try{sessionStorage.removeItem('messPassActive')}catch(e){}
+ if(location.hash==='#pass'){try{history.replaceState(null,'',location.pathname+location.search)}catch(e){location.hash=''}}
  profile=getProfile();if(!profile){showForm();return}
  app.innerHTML=`<div class="coupon"><div class="header"><span class="back" onclick="showCoupon()">←</span>Mess Coupon<span class="history">Meal History</span></div><div class="coupon-shell">
  <div class="coupon-card" id="profilePhotoAccess"><div class="coupon-photo"><img src="${profile.photo}" alt="Profile"></div><div class="nameid">${esc(profile.name)} ${esc(profile.id)}</div><div class="detail"><strong>Father's Name</strong>${esc(profile.father)}</div><div class="detail"><strong>Mother's Name</strong>${esc(profile.mother)}</div><div class="detail"><strong>Program Name</strong>${esc(profile.program)}</div><div class="detail"><strong>Hostel</strong>${esc(profile.hostel)}</div></div>
@@ -1060,6 +1062,8 @@ function showPass(){
  if(dtTimer){clearInterval(dtTimer);dtTimer=null}
  profile=getProfile();
  const mealDisplay=(selectedMeal==='Breakfast')?'BreakFast':(selectedMeal||'Lunch');
+ try{sessionStorage.setItem('messPassActive',JSON.stringify({meal:mealDisplay}))}catch(e){}
+ if(location.hash!=='#pass'){try{history.pushState({view:'pass',meal:mealDisplay},'','#pass')}catch(e){location.hash='pass'}}
  app.innerHTML=`<div class="pass">
 <div class="topbar">
   <div class="handle"></div>
@@ -1207,14 +1211,34 @@ ${getFeedbackModalMarkup()}
    });
  }
 }
-profile=getProfile();if(profile)showCoupon();else showForm();
+profile=getProfile();
+if(!profile){
+  showForm();
+}else{
+  let activePass=null;
+  try{activePass=JSON.parse(sessionStorage.getItem('messPassActive')||'null')}catch(e){}
+  if(activePass || location.hash==='#pass'){
+    if(activePass && activePass.meal) selectedMeal=activePass.meal;
+    showPass();
+  }else{
+    showCoupon();
+  }
+}
+
+window.addEventListener('popstate',()=>{
+  if(location.hash==='#pass'){
+    if(!document.querySelector('.pass')) showPass();
+  }else{
+    if(document.querySelector('.pass')) showCoupon();
+  }
+});
 
 let deferredPrompt=null;
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferredPrompt=e;});
 
 if('serviceWorker' in navigator){
   window.addEventListener('load',()=>{
-    navigator.serviceWorker.register('sw.js?v=34').then(reg=>{
+    navigator.serviceWorker.register('sw.js?v=35').then(reg=>{
       reg.update();
     }).catch(()=>{});
   });
