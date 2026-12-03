@@ -1,4 +1,4 @@
-const CACHE = "mess-pass-v31";
+const CACHE = "mess-pass-v32";
 
 const ASSETS = [
     "./",
