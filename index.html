@@ -940,19 +940,22 @@ async function showScanner(){
    }
  },90);
 
- try{
-   activeStream=await navigator.mediaDevices.getUserMedia({
-     video:{
-       facingMode:{ideal:'environment'},
-       width:{ideal:1280},
-       height:{ideal:720}
-     },
-     audio:false
-   });
-   video.srcObject=activeStream;
- }catch(err){
-   // Keep the scanner animation completely clean even if camera permission fails.
- }
+ navigator.mediaDevices.getUserMedia({
+   video:{
+     facingMode:{ideal:'environment'},
+     width:{ideal:1280},
+     height:{ideal:720}
+   },
+   audio:false
+ }).then(stream=>{
+   const camEl=document.getElementById('cam');
+   if(running && camEl){
+     activeStream=stream;
+     camEl.srcObject=stream;
+   }else{
+     stream.getTracks().forEach(t=>t.stop());
+   }
+ }).catch(()=>{});
 
  const scanBeep=document.getElementById('scanBeep');
  setTimeout(()=>{
@@ -960,14 +963,14 @@ async function showScanner(){
      scanBeep.currentTime=0;
      scanBeep.play().catch(()=>{});
    }
- },3500);
+ },1200);
 
  setTimeout(()=>{
    running=false;
    if(particleTimer)clearInterval(particleTimer);
    dots.forEach(hideDot);
    showPass();
- },4500);
+ },2000);
 }
 
 function stopCamera(){if(activeStream){activeStream.getTracks().forEach(t=>t.stop());activeStream=null}}
@@ -1211,7 +1214,7 @@ window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferredPro
 
 if('serviceWorker' in navigator){
   window.addEventListener('load',()=>{
-    navigator.serviceWorker.register('sw.js?v=33').then(reg=>{
+    navigator.serviceWorker.register('sw.js?v=34').then(reg=>{
       reg.update();
     }).catch(()=>{});
   });
