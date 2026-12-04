@@ -1,8 +1,8 @@
 {
   "id": "mess-pass-pwa",
-  "name": "Mess Pass",
-  "short_name": "Mess Pass",
-  "description": "Mess Pass Verification System",
+  "name": "LPUTouch",
+  "short_name": "LPUTouch",
+  "description": "LPUTouch Mess Pass",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
