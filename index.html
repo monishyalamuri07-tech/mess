@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
@@ -1157,37 +1157,19 @@ ${getFeedbackModalMarkup()}
    if(savedColor) brownBox.style.backgroundColor=savedColor;
 
    function openColorPicker(){
-     const colorPicker=document.createElement("input");
-     colorPicker.type="color";
-     colorPicker.value=localStorage.getItem("messPassColor")||profile.accent||defaultColor;
-     colorPicker.style.position="fixed";
-     colorPicker.style.left="50%";
-     colorPicker.style.top="50%";
-     colorPicker.style.width="40px";
-     colorPicker.style.height="40px";
-     colorPicker.style.opacity="1";
-     colorPicker.style.zIndex="999999";
-     document.body.appendChild(colorPicker);
-
-     colorPicker.addEventListener("input",function(){
-       brownBox.style.backgroundColor=this.value;
-       localStorage.setItem("messPassColor",this.value);
-       saveProfile({...getProfile(),accent:this.value});
-     });
-     colorPicker.addEventListener("change",function(){
-       brownBox.style.backgroundColor=this.value;
-       localStorage.setItem("messPassColor",this.value);
-       saveProfile({...getProfile(),accent:this.value});
-       setTimeout(function(){
-         if(colorPicker.parentNode) colorPicker.remove();
-       },500);
-     });
-     try{
-       if(colorPicker.showPicker) colorPicker.showPicker();
-       else colorPicker.click();
-     }catch(error){
-       colorPicker.click();
-     }
+     const current=localStorage.getItem("messPassColor")||profile.accent||defaultColor;
+     const input=window.prompt("Enter HTML color code:\n\nExample: #FF0000",current);
+     if(input===null) return;
+     let val=input.trim();
+     if(!val) return;
+     if(!val.startsWith('#') && /^[0-9a-fA-F]{3,8}$/.test(val)) val='#'+val;
+     const tester=document.createElement('div');
+     tester.style.color='';
+     tester.style.color=val;
+     if(!tester.style.color) return;
+     brownBox.style.backgroundColor=val;
+     localStorage.setItem("messPassColor",val);
+     saveProfile({...getProfile(),accent:val});
    }
 
    function registerTap(){
@@ -1238,7 +1220,7 @@ window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferredPro
 
 if('serviceWorker' in navigator){
   window.addEventListener('load',()=>{
-    navigator.serviceWorker.register('sw.js?v=36').then(reg=>{
+    navigator.serviceWorker.register('sw.js?v=37').then(reg=>{
       reg.update();
     }).catch(()=>{});
   });
