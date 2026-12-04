@@ -1,9 +1,9 @@
-const CACHE = "mess-pass-v39";
+const CACHE = "lputouch-v40";
 
 const ASSETS = [
     "./",
     "./index.html",
-    "./manifest.json",
+    "./manifest.json?v=40",
     "./student.jpg",
     "./sounds/beep_sound_trimmed.mp3",
     "./icons/icon-192.png",
@@ -32,8 +32,8 @@ self.addEventListener("activate", event => {
 self.addEventListener("fetch", event => {
     if (event.request.method !== "GET") return;
 
-    // For HTML navigation, ALWAYS use Network-First to ensure mobile devices get latest updates
-    if (event.request.mode === "navigate") {
+    // For HTML navigation & manifest.json, ALWAYS use Network-First so app name and UI update immediately
+    if (event.request.mode === "navigate" || event.request.url.includes("manifest.json")) {
         event.respondWith(
             fetch(event.request)
                 .then(networkResponse => {
