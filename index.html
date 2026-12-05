@@ -726,16 +726,16 @@ button,input{font:inherit}
 .lpu-tt-art{position:absolute;right:10px;bottom:34px;width:82px;height:52px;opacity:.28;pointer-events:none}
 .lpu-fee-alert{border:1px solid var(--lpu-coral);border-radius:8px;padding:9px 12px;font-size:13px;font-weight:500;color:#b9473a;background:var(--lpu-card-bg);line-height:1.38;margin-bottom:16px;letter-spacing:normal}
 .lpu-plus-btn{width:26px;height:26px;border-radius:50%;background:var(--lpu-text);color:var(--lpu-white);border:0;font-size:18px;font-weight:600;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;line-height:1}
-.lpu-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-rows:1fr;gap:10px}
-.lpu-tile{min-width:0;height:100%;background:var(--lpu-card-bg);border:1px solid var(--lpu-border);border-radius:12px;padding:14px 6px 8px;display:flex;flex-direction:column;align-items:center;justify-content:space-between;text-align:center;position:relative;cursor:pointer;min-height:146px;box-shadow:0 2px 8px rgba(50,50,50,.06);-webkit-tap-highlight-color:transparent;transition:transform .08s ease}
+.lpu-grid{container-type:inline-size;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-rows:1fr;column-gap:clamp(18px,6vw,26px);column-gap:clamp(18px,6.5cqw,26px);row-gap:clamp(18px,6vw,26px);row-gap:clamp(18px,6.5cqw,26px);padding:4px 6px 8px}
+.lpu-tile{min-width:0;width:100%;aspect-ratio:172 / 252;height:100%;background:var(--lpu-card-bg);border:1px solid var(--lpu-border);border-radius:15px;padding:10px 6px 7px;display:flex;flex-direction:column;align-items:center;justify-content:space-between;text-align:center;position:relative;cursor:pointer;box-shadow:0 3px 10px rgba(50,50,50,.07);-webkit-tap-highlight-color:transparent;transition:transform .08s ease}
 .lpu-tile:active{transform:scale(.97)}
 .lpu-tile.highlight{border:1.5px solid var(--lpu-coral)}
-.lpu-tile-badge{position:absolute;top:-8px;right:-4px;background:var(--lpu-grad-primary);color:var(--lpu-text);font-size:14px;font-weight:500;padding:2px 8px;border-radius:6px;line-height:1.25;letter-spacing:normal;box-shadow:0 1px 4px rgba(50,50,50,.14)}
-.lpu-tile-x{position:absolute;top:-8px;right:-4px;background:var(--lpu-grad-primary);color:var(--lpu-text);font-size:14px;font-weight:500;width:24px;height:24px;border-radius:6px;display:flex;align-items:center;justify-content:center;letter-spacing:normal;box-shadow:0 1px 4px rgba(50,50,50,.14)}
+.lpu-tile-badge{position:absolute;top:-8px;right:-5px;background:var(--lpu-grad-primary);color:var(--lpu-text);font-size:12.5px;font-weight:500;padding:2px 7px;border-radius:6px;line-height:1.25;letter-spacing:normal;box-shadow:0 1px 4px rgba(50,50,50,.14)}
+.lpu-tile-x{position:absolute;top:-8px;right:-5px;background:var(--lpu-grad-primary);color:var(--lpu-text);font-size:12.5px;font-weight:500;width:22px;height:22px;border-radius:6px;display:flex;align-items:center;justify-content:center;letter-spacing:normal;box-shadow:0 1px 4px rgba(50,50,50,.14)}
 .dashboard-tile-icon{width:64px;height:64px;min-width:64px;min-height:64px;object-fit:contain;display:block;margin-left:auto;margin-right:auto}
-.lpu-tile-ico{width:64px;height:64px;min-width:64px;min-height:64px;margin:4px auto 8px;display:flex;align-items:center;justify-content:center;background:transparent;color:var(--lpu-text)}
+.lpu-tile-ico{width:64px;height:64px;min-width:64px;min-height:64px;margin:auto;display:flex;align-items:center;justify-content:center;background:transparent;color:var(--lpu-text)}
 .lpu-tile-ico svg{width:64px;height:64px;min-width:64px;min-height:64px;object-fit:contain;display:block;margin-left:auto;margin-right:auto;flex-shrink:0}
-.lpu-tile-label{font-size:16px;font-weight:400;color:var(--lpu-text);line-height:1.22;letter-spacing:normal;text-align:center;word-break:normal;overflow-wrap:break-word;background:var(--lpu-grad-label);border-radius:6px;padding:4px 4px;width:100%;min-height:44px;display:flex;align-items:center;justify-content:center}
+.lpu-tile-label{font-size:clamp(11.5px,3vw,13px);font-size:clamp(11px,3.25cqw,13px);font-weight:400;color:var(--lpu-text);line-height:1.22;letter-spacing:normal;text-align:center;word-break:normal;overflow-wrap:normal;background:var(--lpu-grad-label);border-radius:6px;padding:4px 6px;width:100%;display:flex;align-items:center;justify-content:center}
 .lpu-bnav{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:430px;height:calc(62px + env(safe-area-inset-bottom,0px));padding-bottom:env(safe-area-inset-bottom,0px);background:var(--lpu-white);border-top:1px solid var(--lpu-border);display:grid;grid-template-columns:repeat(4,1fr);z-index:26}
 .lpu-bnav-btn{border:0;background:transparent;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;cursor:pointer;color:var(--lpu-muted);font-size:12px;font-weight:400;padding:4px 2px;-webkit-tap-highlight-color:transparent;letter-spacing:normal}
 .lpu-bnav-btn.active{color:var(--lpu-nav-active);font-weight:500}
@@ -768,6 +768,21 @@ button,input{font:inherit}
 .lpu-sub-action{background:transparent;border:0;color:var(--lpu-white);font-size:13px;font-weight:600;cursor:pointer;padding:6px;min-width:34px;text-align:right}
 .lpu-modal-bg{position:fixed;inset:0;background:rgba(0,0,0,.48);z-index:90;display:none;align-items:center;justify-content:center;padding:20px}
 .lpu-modal-bg.open{display:flex}
+#lpuInfoModal.lpu-modal-bg{align-items:flex-end;justify-content:center;padding:0}
+#lpuInfoModal .lpu-info-modal{width:100%;max-width:430px;background:var(--lpu-white);border:0;border-radius:16px 16px 0 0;min-height:76dvh;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 -4px 24px rgba(0,0,0,.28)}
+#lpuInfoModal .lpu-info-head{background:#242424;color:var(--lpu-white);padding:14px 16px;display:grid;grid-template-columns:28px 1fr 28px;align-items:center;text-align:center;font-size:17px;font-weight:500}
+#lpuInfoModal .lpu-info-close{background:transparent;border:0;color:#ddd;font-size:24px;cursor:pointer;line-height:1;text-align:right;padding:0}
+#lpuInfoModal .lpu-info-body{flex:1;padding:20px 18px;font-size:16px;line-height:1.45;color:#222;background:var(--lpu-white)}
+#lpuInfoModal .lpu-info-submit{margin-top:14px;border:0;border-radius:6px;padding:8px 18px;font-size:15px;font-weight:500;color:var(--lpu-text);background:var(--lpu-grad-primary);cursor:pointer;box-shadow:0 2px 6px rgba(253,128,115,.22)}
+.lpu-sf-wrap{background:#f3f3f3;min-height:calc(100dvh - 52px);padding:14px 12px}
+.lpu-sf-note{font-size:14.5px;line-height:1.38;margin:0 0 12px;color:#d6332f}
+.lpu-sf-select{width:100%;background:#fff;border:1px solid #d4d4d4;border-radius:4px;padding:12px 14px;font-size:15px;color:#666;display:flex;align-items:center;justify-content:space-between;cursor:pointer;text-align:left}
+.lpu-sf-dialog{width:100%;max-width:320px;background:#fff;border-radius:4px;box-shadow:0 10px 30px rgba(0,0,0,.35);padding:16px 18px 10px}
+.lpu-sf-list{max-height:54dvh;overflow-y:auto}
+.lpu-sf-opt{display:flex;align-items:flex-start;gap:16px;padding:10px 4px;font-size:15px;line-height:1.35;color:#323232;cursor:pointer}
+.lpu-sf-opt input{accent-color:#E88A55;width:18px;height:18px;margin-top:2px;flex-shrink:0}
+.lpu-sf-actions{display:flex;justify-content:flex-end;gap:22px;padding:12px 6px 4px}
+.lpu-sf-actions button{border:0;background:transparent;color:#d97848;font-size:14.5px;font-weight:500;cursor:pointer;letter-spacing:.3px;padding:4px 6px}
 .lpu-info-modal{width:100%;max-width:360px;background:var(--lpu-white);border:1px solid var(--lpu-border);border-radius:14px;overflow:hidden;box-shadow:0 12px 32px rgba(0,0,0,.35)}
 .lpu-info-head{background:#242424;color:var(--lpu-white);padding:12px 16px;display:flex;align-items:center;justify-content:space-between;font-size:15px;font-weight:600}
 .lpu-info-close{background:transparent;border:0;color:#ddd;font-size:22px;cursor:pointer;line-height:1}
@@ -1523,7 +1538,8 @@ function handleLpuRoute(id){
   if(id==='leave' || id==='Hostel Leave Slip'){
     openLpuSubpage('Hostel Leave Slip',`<div class="lpu-card-list"><div class="lpu-card-box"><h4>${esc(profile.hostel)}</h4><p>No active hostel leave slip applied.</p><div class="lpu-card-meta">Student ID: ${esc(profile.id)}</div></div></div>`);return;
   }
-  if(id==='App Feedback' || id==='Student Class Feedback'){showLpuHome('dashboard');setTimeout(openFeedback,50);return}
+  if(id==='Student Class Feedback'){openStudentFeedback();return}
+  if(id==='App Feedback'){showLpuHome('dashboard');setTimeout(openFeedback,50);return}
   openLpuSubpage(String(id),`<div class="lpu-card-list"><div class="lpu-card-box"><h4>${esc(String(id))}</h4><p>No pending records found for ${esc(profile.name)} (${esc(profile.id)}).</p><div class="lpu-card-meta">${esc(profile.program)}</div></div></div>`);
 }
 function showLpuHome(tab){
@@ -1653,11 +1669,11 @@ function showLpuHome(tab){
     </aside>
     <div class="lpu-modal-bg" id="lpuInfoModal">
       <div class="lpu-info-modal">
-        <div class="lpu-info-head"><span>Important Information</span><button class="lpu-info-close" type="button" onclick="document.getElementById('lpuInfoModal').classList.remove('open');updateInstallBarVisibility()">×</button></div>
+        <div class="lpu-info-head"><span></span><span>Important Information</span><button class="lpu-info-close" type="button" onclick="document.getElementById('lpuInfoModal').classList.remove('open');updateInstallBarVisibility()">×</button></div>
         <div class="lpu-info-body">
           <div>• Your class feedback is pending!</div>
-          <div style="margin-top:8px">Providing feedback is mandatory for you.</div>
-          <button class="lpu-info-submit" type="button" onclick="document.getElementById('lpuInfoModal').classList.remove('open');updateInstallBarVisibility();openFeedback()">Submit</button>
+          <div style="margin-top:10px">Providing feedback is mandatory for you.</div>
+          <button class="lpu-info-submit" type="button" onclick="document.getElementById('lpuInfoModal').classList.remove('open');updateInstallBarVisibility();openStudentFeedback()">Submit</button>
         </div>
       </div>
     </div>
@@ -1701,6 +1717,76 @@ function openLpuMessages(){
     <div style="padding:10px 14px 4px"><input type="text" placeholder="Search messages..." oninput="document.querySelectorAll('#lpuMsgList .lpu-card-box').forEach(c=>c.style.display=c.textContent.toLowerCase().includes(this.value.toLowerCase())?'block':'none')" style="width:100%;padding:10px 12px;border:1px solid var(--lpu-border);background:var(--lpu-white);color:var(--lpu-text);border-radius:10px;font-size:13px"></div>
     <div class="lpu-card-list" id="lpuMsgList">${msgs.map(x=>`<div class="lpu-card-box"><h4>${esc(x.t)}</h4><p>${esc(x.b)}</p><div class="lpu-card-meta">${esc(x.m)}</div></div>`).join('')}</div>`,
     `<button class="lpu-sub-action" type="button" onclick="openLpuSubpage('Messages History','<div class=&quot;lpu-card-list&quot;><div class=&quot;lpu-card-box&quot;><h4>Room Cleaning</h4><p>Housekeeping service scheduled.</p><div class=&quot;lpu-card-meta&quot;>Entry Date : 04-12-2026</div></div></div>')">📅</button>`);
+}
+let sfSelectedClass='';
+function openStudentFeedback(){
+  const classes=[
+    'INT416 - 35254 - 11/26/2026',
+    'MKT258 - 30958 - 11/18/2026',
+    'INT416 - 35239 - 10/29/2026',
+    'MKT258 - 30958 - 10/19/2026',
+    'INT411 - 35110 - 9/17/2026',
+    'PEAS04 - 31024 - 9/5/2026'
+  ];
+  sfSelectedClass='';
+  openLpuSubpage('Student Feedback',`
+    <div class="lpu-sf-wrap">
+      <div class="lpu-sf-note"><b>Note :</b> Select the class from the below mentioned dropdown.</div>
+      <div class="lpu-sf-select" id="sfDropdownBtn" role="button" tabindex="0" onclick="openSfPickerModal()">
+        <span id="sfSelectedText">Select</span>
+        <span style="font-size:11px;color:#555">▼</span>
+      </div>
+      <div id="sfFormArea" style="display:none;margin-top:16px"></div>
+    </div>
+    <div class="lpu-modal-bg" id="sfPickerModal" style="display:none" onclick="if(event.target===this)closeSfPickerModal()">
+      <div class="lpu-sf-dialog" role="dialog" aria-modal="true" aria-label="Select class">
+        <div class="lpu-sf-list">
+          ${classes.map((c,i)=>`
+            <label class="lpu-sf-opt">
+              <input type="radio" name="sfClassOpt" value="${esc(c)}"${i===0?' checked':''}>
+              <span>${esc(c)}</span>
+            </label>`).join('')}
+        </div>
+        <div class="lpu-sf-actions">
+          <button type="button" onclick="closeSfPickerModal()">CANCEL</button>
+          <button type="button" onclick="confirmSfPickerModal()">OK</button>
+        </div>
+      </div>
+    </div>
+  `);
+}
+function openSfPickerModal(){
+  const m=document.getElementById('sfPickerModal');
+  if(!m)return;
+  if(sfSelectedClass){
+    m.querySelectorAll('input[name="sfClassOpt"]').forEach(r=>{r.checked=(r.value===sfSelectedClass);});
+  }
+  m.style.display='flex';
+}
+function closeSfPickerModal(){
+  const m=document.getElementById('sfPickerModal');
+  if(m)m.style.display='none';
+}
+function confirmSfPickerModal(){
+  const sel=document.querySelector('#sfPickerModal input[name="sfClassOpt"]:checked');
+  if(sel){
+    sfSelectedClass=sel.value;
+    const lbl=document.getElementById('sfSelectedText');
+    if(lbl)lbl.textContent=sfSelectedClass;
+    const area=document.getElementById('sfFormArea');
+    if(area){
+      area.style.display='block';
+      area.innerHTML=`<div class="lpu-card-box" style="margin:0">
+        <h4>${esc(sfSelectedClass)}</h4>
+        <p style="margin:6px 0 12px">Please rate lecture delivery, clarity, and interaction for this class.</p>
+        <div style="display:flex;gap:8px;margin-bottom:12px" id="sfRateBtns">
+          ${[1,2,3,4,5].map(n=>`<button type="button" onclick="document.querySelectorAll('#sfRateBtns button').forEach((b,idx)=>{b.style.background=idx<${n}?'#FD8073':'#FFFBEF';b.style.color=idx<${n}?'#fff':'#323232'})" style="flex:1;padding:8px 0;border:1px solid #EAE5D9;border-radius:8px;background:#FFFBEF;color:#323232;font-weight:600;cursor:pointer">${n} ★</button>`).join('')}
+        </div>
+        <button type="button" onclick="document.getElementById('sfFormArea').innerHTML='<div class=&quot;lpu-card-box&quot; style=&quot;margin:0&quot;><h4>Feedback Submitted</h4><p>Thank you for submitting feedback for ${esc(sfSelectedClass)}.</p></div>'" style="width:100%;padding:11px;border:none;border-radius:10px;background:linear-gradient(100deg,#FD8073 0%,#FFA77D 50%,#FFD982 100%);color:#fff;font-weight:700;font-size:14px;cursor:pointer">Submit Feedback</button>
+      </div>`;
+    }
+  }
+  closeSfPickerModal();
 }
 function openLpuAnnouncements(){
   const items=[
