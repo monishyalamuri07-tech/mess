@@ -14,10 +14,10 @@
 <meta name="apple-mobile-web-app-title" content="LPUTouch">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Montserrat:ital,wght@0,300;0,400;0,500;0,600;0,700;0,800;1,400&family=Roboto:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:ital,wght@0,300;0,400;0,500;0,600;0,700;0,800;1,400&family=Poppins:wght@400;500;600;700&family=Roboto:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
 *{box-sizing:border-box}
-html,body{margin:0;padding:0;background:var(--lpu-main-bg);font-family:'Montserrat',-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;color:var(--lpu-text);overflow-x:hidden;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale}
+html,body{margin:0;padding:0;background:var(--lpu-main-bg);font-family:'Montserrat','Poppins',-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;color:var(--lpu-text);overflow-x:hidden;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale}
 body{min-height:100dvh}
 button,input{font:inherit}
 .app{width:100%;max-width:430px;min-height:100dvh;margin:0 auto;background:var(--lpu-main-bg);position:relative}
@@ -182,7 +182,7 @@ button,input{font:inherit}
 
 /* Mess pass: exact user template after scanning */
 :root{
-    --lpu-coral:#FD7D73;
+    --lpu-coral:#FD8073;
     --lpu-peach:#FFA77D;
     --lpu-orange:#FFC990;
     --lpu-yellow:#FFD982;
@@ -191,9 +191,9 @@ button,input{font:inherit}
     --lpu-white:#FFFFFF;
     --lpu-text:#323232;
     --lpu-muted:#888888;
-    --lpu-border:#F1E7D6;
+    --lpu-border:#EAE5D9;
     --lpu-nav-active:#E88A55;
-    --lpu-grad-primary:linear-gradient(100deg, #FD7D73 0%, #FFA77D 50%, #FFD982 100%);
+    --lpu-grad-primary:linear-gradient(100deg, #FD8073 0%, #FFA77D 50%, #FFD982 100%);
     --lpu-grad-label:linear-gradient(100deg, #FFC990, #FFD982);
     --card-max:500px;
     --card-radius:18px;
@@ -706,40 +706,41 @@ button,input{font:inherit}
 .lpu-splash{width:100%;height:100dvh;background:#8c8c8c;display:flex;align-items:center;justify-content:center}
 .lpu-splash img{width:64px;height:64px;border-radius:50%;box-shadow:0 4px 16px rgba(0,0,0,.3);animation:lpuPulse .8s ease-in-out infinite alternate}
 @keyframes lpuPulse{from{transform:scale(.95)}to{transform:scale(1.04)}}
-.lpu-shell{width:100%;min-height:100dvh;background:var(--lpu-main-bg);display:flex;flex-direction:column;font-family:'Montserrat',-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;color:var(--lpu-text);position:relative;padding-bottom:66px;overflow-x:hidden}
-.lpu-topbar{height:54px;min-height:54px;background:var(--lpu-white);display:flex;align-items:center;justify-content:space-between;padding:0 14px;border-bottom:1px solid var(--lpu-border);box-shadow:0 1px 4px rgba(50,50,50,.04);position:sticky;top:0;z-index:25}
+.lpu-shell{width:100%;min-height:100dvh;background:var(--lpu-main-bg);display:flex;flex-direction:column;font-family:'Montserrat','Poppins',-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;color:var(--lpu-text);position:relative;padding-bottom:calc(66px + env(safe-area-inset-bottom,0px));overflow-x:hidden}
+.lpu-topbar{height:calc(54px + env(safe-area-inset-top,0px));min-height:54px;padding:env(safe-area-inset-top,0px) 14px 0;background:var(--lpu-white);display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--lpu-border);box-shadow:0 2px 6px rgba(0,0,0,.05);position:sticky;top:0;z-index:25}
 .lpu-topbar-left{display:flex;align-items:center;gap:12px}
 .lpu-menu-btn,.lpu-icon-btn{background:transparent;border:0;padding:6px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;position:relative;-webkit-tap-highlight-color:transparent}
-.lpu-title{font-size:19px;font-weight:500;color:var(--lpu-text);text-align:center;flex:1;margin:0}
-.lpu-bell-badge{position:absolute;top:1px;right:-2px;background:var(--lpu-grad-primary);color:var(--lpu-text);font-size:10px;font-weight:700;min-width:18px;height:15px;border-radius:6px;display:flex;align-items:center;justify-content:center;padding:0 4px;line-height:1;box-shadow:0 1px 3px rgba(50,50,50,.15)}
-.lpu-body{flex:1;padding:12px 14px 20px;overflow-y:auto}
+.lpu-title{font-size:20px;font-weight:500;color:var(--lpu-text);text-align:center;flex:1;margin:0;letter-spacing:normal}
+.lpu-bell-badge{position:absolute;top:-2px;right:-4px;background:var(--lpu-grad-primary);color:var(--lpu-text);font-size:14px;font-weight:500;min-width:24px;height:20px;border-radius:6px;display:flex;align-items:center;justify-content:center;padding:0 5px;line-height:1;letter-spacing:normal;box-shadow:0 1px 3px rgba(50,50,50,.15)}
+.lpu-body{flex:1;padding:12px 12px 20px;overflow-y:auto}
 .lpu-sec-head{display:flex;align-items:center;justify-content:space-between;margin:2px 0 10px}
-.lpu-sec-title{font-size:18.5px;font-weight:500;color:var(--lpu-text);margin:0}
-.lpu-sec-sub{font-size:13px;color:var(--lpu-muted);margin:-4px 0 12px}
-.lpu-dost-btn{background:var(--lpu-grad-primary);border:0;border-radius:8px;padding:6px 13px;font-size:13px;font-weight:600;color:var(--lpu-text);cursor:pointer;box-shadow:0 2px 6px rgba(253,125,115,.18)}
-.lpu-tt-card{background:var(--lpu-grad-primary);border-radius:14px;padding:12px 14px 0;color:var(--lpu-text);position:relative;overflow:hidden;box-shadow:0 3px 10px rgba(50,50,50,.12);margin-bottom:14px;cursor:pointer;max-width:228px;width:62%;min-width:195px}
-.lpu-tt-code{font-size:18.5px;font-weight:700;letter-spacing:.2px;margin:0 0 2px;color:var(--lpu-text)}
-.lpu-tt-room{font-size:13.5px;color:var(--lpu-text);opacity:.86;margin:0 0 10px;font-weight:500}
-.lpu-tt-pill{display:inline-flex;align-items:center;gap:5px;background:rgba(255,255,255,.92);color:var(--lpu-text);font-size:11.5px;font-weight:600;padding:3px 10px;border-radius:12px;margin-bottom:14px}
+.lpu-sec-title{font-size:18px;font-weight:500;color:var(--lpu-text);margin:0;letter-spacing:normal}
+.lpu-sec-sub{font-size:14px;color:var(--lpu-muted);margin:-4px 0 12px;letter-spacing:normal}
+.lpu-dost-btn{background:var(--lpu-grad-primary);border:0;border-radius:6px;padding:6px 13px;font-size:14px;font-weight:500;color:var(--lpu-text);cursor:pointer;box-shadow:0 2px 6px rgba(253,128,115,.18);letter-spacing:normal}
+.lpu-tt-card{background:var(--lpu-grad-primary);border-radius:10px;padding:12px 14px 0;color:var(--lpu-text);position:relative;overflow:hidden;box-shadow:0 3px 10px rgba(50,50,50,.12);margin-bottom:14px;cursor:pointer;max-width:236px;width:62%;min-width:198px}
+.lpu-tt-code{font-size:18px;font-weight:600;letter-spacing:normal;margin:0 0 2px;color:var(--lpu-text)}
+.lpu-tt-room{font-size:14px;color:var(--lpu-text);opacity:.88;margin:0 0 10px;font-weight:400;letter-spacing:normal}
+.lpu-tt-pill{display:inline-flex;align-items:center;gap:5px;background:rgba(255,255,255,.92);color:var(--lpu-text);font-size:12px;font-weight:500;padding:3px 10px;border-radius:12px;margin-bottom:14px;letter-spacing:normal}
 .lpu-tt-pill::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--lpu-nav-active)}
-.lpu-tt-time{background:#2b2b2b;color:var(--lpu-white);margin:0 -14px;padding:6px 12px;font-size:12.5px;font-weight:500;letter-spacing:.2px;text-align:center}
-.lpu-tt-art{position:absolute;right:10px;bottom:30px;width:82px;height:52px;opacity:.28;pointer-events:none}
-.lpu-fee-alert{border:1px solid var(--lpu-border);border-left:3px solid var(--lpu-coral);border-radius:10px;padding:9px 12px;font-size:12.5px;font-weight:500;color:#b9473a;background:var(--lpu-card-bg);line-height:1.38;margin-bottom:16px}
+.lpu-tt-time{background:#303030;color:var(--lpu-white);margin:0 -14px;padding:6px 12px;font-size:14px;font-weight:400;letter-spacing:normal;text-align:center}
+.lpu-tt-art{position:absolute;right:10px;bottom:34px;width:82px;height:52px;opacity:.28;pointer-events:none}
+.lpu-fee-alert{border:1px solid var(--lpu-coral);border-radius:8px;padding:9px 12px;font-size:13px;font-weight:500;color:#b9473a;background:var(--lpu-card-bg);line-height:1.38;margin-bottom:16px;letter-spacing:normal}
 .lpu-plus-btn{width:26px;height:26px;border-radius:50%;background:var(--lpu-text);color:var(--lpu-white);border:0;font-size:18px;font-weight:600;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;line-height:1}
 .lpu-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-rows:1fr;gap:10px}
-.lpu-tile{min-width:0;height:100%;background:var(--lpu-card-bg);border:1px solid var(--lpu-border);border-radius:14px;padding:14px 6px 8px;display:flex;flex-direction:column;align-items:center;justify-content:space-between;text-align:center;position:relative;cursor:pointer;min-height:134px;box-shadow:0 3px 10px rgba(50,50,50,.06);-webkit-tap-highlight-color:transparent;transition:transform .08s ease}
+.lpu-tile{min-width:0;height:100%;background:var(--lpu-card-bg);border:1px solid var(--lpu-border);border-radius:12px;padding:14px 6px 8px;display:flex;flex-direction:column;align-items:center;justify-content:space-between;text-align:center;position:relative;cursor:pointer;min-height:146px;box-shadow:0 2px 8px rgba(50,50,50,.06);-webkit-tap-highlight-color:transparent;transition:transform .08s ease}
 .lpu-tile:active{transform:scale(.97)}
 .lpu-tile.highlight{border:1.5px solid var(--lpu-coral)}
-.lpu-tile-badge{position:absolute;top:-7px;right:-4px;background:var(--lpu-grad-primary);color:var(--lpu-text);font-size:12px;font-weight:600;padding:3px 8px;border-radius:7px;line-height:1.15;box-shadow:0 1px 4px rgba(50,50,50,.14)}
-.lpu-tile-x{position:absolute;top:-7px;right:-4px;background:var(--lpu-grad-primary);color:var(--lpu-text);font-size:12px;font-weight:600;width:23px;height:23px;border-radius:7px;display:flex;align-items:center;justify-content:center;box-shadow:0 1px 4px rgba(50,50,50,.14)}
-.lpu-tile-ico{width:64px;height:64px;margin:2px auto 8px;display:flex;align-items:center;justify-content:center;background:transparent;color:var(--lpu-text)}
-.lpu-tile-ico svg{width:64px;height:64px;object-fit:contain;display:block;flex-shrink:0}
-.lpu-tile-label{font-size:12px;font-weight:500;color:var(--lpu-text);line-height:1.2;word-break:break-word;background:var(--lpu-grad-label);border-radius:8px;padding:4px 5px;width:100%;min-height:36px;display:flex;align-items:center;justify-content:center}
-.lpu-bnav{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:430px;height:64px;background:var(--lpu-white);border-top:1px solid var(--lpu-border);display:grid;grid-template-columns:repeat(4,1fr);z-index:26}
-.lpu-bnav-btn{border:0;background:transparent;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;cursor:pointer;color:var(--lpu-muted);font-size:11.5px;font-weight:500;padding:4px 2px;-webkit-tap-highlight-color:transparent}
-.lpu-bnav-btn.active{color:var(--lpu-nav-active);font-weight:600}
-.lpu-bnav-pill{padding:3px 14px;border-radius:14px;display:flex;align-items:center;justify-content:center}
-.lpu-bnav-btn.active .lpu-bnav-pill{background:rgba(255,167,125,.2)}
+.lpu-tile-badge{position:absolute;top:-8px;right:-4px;background:var(--lpu-grad-primary);color:var(--lpu-text);font-size:14px;font-weight:500;padding:2px 8px;border-radius:6px;line-height:1.25;letter-spacing:normal;box-shadow:0 1px 4px rgba(50,50,50,.14)}
+.lpu-tile-x{position:absolute;top:-8px;right:-4px;background:var(--lpu-grad-primary);color:var(--lpu-text);font-size:14px;font-weight:500;width:24px;height:24px;border-radius:6px;display:flex;align-items:center;justify-content:center;letter-spacing:normal;box-shadow:0 1px 4px rgba(50,50,50,.14)}
+.dashboard-tile-icon{width:64px;height:64px;min-width:64px;min-height:64px;object-fit:contain;display:block;margin-left:auto;margin-right:auto}
+.lpu-tile-ico{width:64px;height:64px;min-width:64px;min-height:64px;margin:4px auto 8px;display:flex;align-items:center;justify-content:center;background:transparent;color:var(--lpu-text)}
+.lpu-tile-ico svg{width:64px;height:64px;min-width:64px;min-height:64px;object-fit:contain;display:block;margin-left:auto;margin-right:auto;flex-shrink:0}
+.lpu-tile-label{font-size:16px;font-weight:400;color:var(--lpu-text);line-height:1.22;letter-spacing:normal;text-align:center;word-break:normal;overflow-wrap:break-word;background:var(--lpu-grad-label);border-radius:6px;padding:4px 4px;width:100%;min-height:44px;display:flex;align-items:center;justify-content:center}
+.lpu-bnav{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:430px;height:calc(62px + env(safe-area-inset-bottom,0px));padding-bottom:env(safe-area-inset-bottom,0px);background:var(--lpu-white);border-top:1px solid var(--lpu-border);display:grid;grid-template-columns:repeat(4,1fr);z-index:26}
+.lpu-bnav-btn{border:0;background:transparent;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;cursor:pointer;color:var(--lpu-muted);font-size:12px;font-weight:400;padding:4px 2px;-webkit-tap-highlight-color:transparent;letter-spacing:normal}
+.lpu-bnav-btn.active{color:var(--lpu-nav-active);font-weight:500}
+.lpu-bnav-pill{padding:2px 8px;border-radius:10px;display:flex;align-items:center;justify-content:center;background:transparent}
+.lpu-bnav-btn.active .lpu-bnav-pill{background:transparent}
 /* Drawer */
 .lpu-drawer-bg{position:fixed;inset:0;max-width:430px;margin:0 auto;background:rgba(0,0,0,.42);z-index:80;display:none}
 .lpu-drawer-bg.open{display:block}
@@ -1374,7 +1375,7 @@ const LPU_DRAWER_ITEMS=[
 ];
 function lpuTileSvg(type,sz=64){
   const s='stroke="#323232" stroke-width="1.15" fill="none" stroke-linecap="round" stroke-linejoin="round"';
-  const gDef='<defs><linearGradient id="lpuIcGrad" gradientUnits="userSpaceOnUse" x1="4" y1="4" x2="28" y2="28"><stop offset="0%" stop-color="#FD7D73"/><stop offset="50%" stop-color="#FFA77D"/><stop offset="100%" stop-color="#FFD982"/></linearGradient></defs>';
+  const gDef='<defs><linearGradient id="lpuIcGrad" gradientUnits="userSpaceOnUse" x1="4" y1="4" x2="28" y2="28"><stop offset="0%" stop-color="#FD8073"/><stop offset="50%" stop-color="#FFA77D"/><stop offset="100%" stop-color="#FFD982"/></linearGradient></defs>';
   const g='stroke="url(#lpuIcGrad)" stroke-width="1.15" fill="none" stroke-linecap="round" stroke-linejoin="round"';
   const gt='stroke="url(#lpuIcGrad)" stroke-width="1.0" fill="none" stroke-linecap="round" stroke-linejoin="round"';
   const st='stroke="#323232" stroke-width="1.0" fill="none" stroke-linecap="round" stroke-linejoin="round"';
@@ -1540,7 +1541,7 @@ function showLpuHome(tab){
       <div class="lpu-tile${t.highlight?' highlight':''}" onclick="handleLpuRoute('${t.id}')">
         ${t.badge?`<span class="lpu-tile-badge">${t.badge}</span>`:''}
         ${t.x?`<span class="lpu-tile-x">X</span>`:''}
-        <div class="lpu-tile-ico">${lpuTileSvg(t.icon)}</div>
+        <div class="lpu-tile-ico dashboard-tile-icon">${lpuTileSvg(t.icon)}</div>
         <div class="lpu-tile-label">${esc(t.label)}</div>
       </div>`).join('');
     bodyMarkup=`
