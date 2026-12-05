@@ -4,10 +4,10 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no">
 <title>LPUTouch</title>
-<link rel="manifest" href="./manifest.json?v=40">
+<link rel="manifest" href="./manifest.json?v=42">
 <meta name="theme-color" content="#262626">
-<link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
-<link rel="apple-touch-icon" href="./icons/icon-192.png">
+<link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png?v=42">
+<link rel="apple-touch-icon" href="./icons/icon-192.png?v=42">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -789,7 +789,7 @@ button,input{font:inherit}
 <div class="app" id="app"></div>
 <div class="install-bar" id="installBar">
   <div class="install-bar-content">
-    <img src="./icons/icon-192.png" alt="LPUTouch" class="install-bar-icon">
+    <img src="./icons/icon-192.png?v=42" alt="LPUTouch" class="install-bar-icon">
     <div class="install-bar-text">
       <strong>LPUTouch</strong>
       <span id="installBarHint">Install app on your phone</span>
@@ -1368,7 +1368,7 @@ function lpuTileSvg(type,sz=38){
 }
 function showLpuSplash(){
   hideInstallBar();
-  app.innerHTML=`<div class="lpu-splash"><img src="./icons/icon-192.png" alt="LPUTouch"></div>`;
+  app.innerHTML=`<div class="lpu-splash"><img src="./icons/icon-192.png?v=42" alt="LPUTouch"></div>`;
   setTimeout(()=>{
     try{sessionStorage.setItem('lpuSplashDone','1')}catch(e){}
     showLpuHome('dashboard');
@@ -1458,7 +1458,7 @@ function showLpuHome(tab){
       'LPU Ignited a Young Innovation Movement at Bharat Innovation Challenge 2.0, Bringing Together 5,557 Registrations and 180 Finalist Teams',
       'LPU Retains Punjab State Youth Festival Championship for Second Consecutive Year with a Historic 42-Medal Tally | Watch Video'
     ];
-    bodyMarkup=`<div class="lpu-card-list">${news.map(n=>`<div class="lpu-card-box" style="display:flex;gap:12px;align-items:center"><img src="./icons/icon-192.png" alt="" style="width:44px;height:44px;border-radius:50%;flex-shrink:0"><div style="font-size:12.5px;font-weight:500;color:#222;line-height:1.35">${esc(n)}</div></div>`).join('')}</div>`;
+    bodyMarkup=`<div class="lpu-card-list">${news.map(n=>`<div class="lpu-card-box" style="display:flex;gap:12px;align-items:center"><img src="./icons/icon-192.png?v=42" alt="" style="width:44px;height:44px;border-radius:50%;flex-shrink:0"><div style="font-size:12.5px;font-weight:500;color:#222;line-height:1.35">${esc(n)}</div></div>`).join('')}</div>`;
   }else if(lpuTab==='rms'){
     const decls=[
       'I have not shared my UMS password with anyone.',

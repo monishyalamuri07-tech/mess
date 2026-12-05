@@ -1,13 +1,15 @@
-const CACHE = "lputouch-v41";
+const CACHE = "lputouch-v42";
 
 const ASSETS = [
     "./",
     "./index.html",
-    "./manifest.json?v=40",
+    "./manifest.json?v=42",
     "./student.jpg",
     "./sounds/beep_sound_trimmed.mp3",
-    "./icons/icon-192.png",
-    "./icons/icon-512.png"
+    "./icons/icon-192.png?v=42",
+    "./icons/icon-192-maskable.png?v=42",
+    "./icons/icon-512.png?v=42",
+    "./icons/icon-512-maskable.png?v=42"
 ];
 
 self.addEventListener("install", event => {
