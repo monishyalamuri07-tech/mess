@@ -78,6 +78,7 @@ button,input{font:inherit}
     overflow:hidden;
     margin:0 auto 10px;
     background:#e0e0e0;
+    border:2.5px solid var(--mess-accent, transparent);
 }
 .coupon-photo img{
     width:100%;
@@ -415,7 +416,7 @@ button,input{font:inherit}
 }
 .brown-box{
     width:100%;
-    background:#1b4f1b;
+    background:var(--mess-accent,#1b4f1b);
     padding:20px;
     border-bottom-left-radius:var(--card-radius);
     border-bottom-right-radius:var(--card-radius);
@@ -518,7 +519,7 @@ button,input{font:inherit}
 .scanner-denied-card p{margin:0 0 16px;font-size:13px;line-height:1.45;color:#cfcfcf}
 .scanner-denied-actions{display:flex;flex-direction:column;gap:8px}
 .scanner-denied-btn{width:100%;padding:10px 12px;border-radius:8px;border:1px solid #444;background:#2c2c2c;color:#fff;font-size:13.5px;font-weight:600;cursor:pointer}
-.scanner-denied-btn.primary{background:#1b4f1b;border-color:#2d7a2d}
+.scanner-denied-btn.primary{background:var(--mess-accent,#1b4f1b);border-color:var(--mess-accent,#2d7a2d)}
 .scanner-frozen{position:absolute;inset:0;width:100%;height:100%;display:none;z-index:2;pointer-events:none}
 .scanner-frozen.open{display:block}
 .scanner-markers{position:absolute;inset:0;pointer-events:none;z-index:4;display:none}
@@ -933,6 +934,14 @@ function esc(s){return String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&l
 function getProfile(){try{const saved=localStorage.getItem(KEY);if(saved)return JSON.parse(saved);for(const k of ['messPassProfileV13','messPassProfileV12','messPassProfileV11','messPassProfileV10']){const old=localStorage.getItem(k);if(old){const parsed=JSON.parse(old);const migrated={...DEFAULT_PROFILE,...parsed,accent:(!parsed.accent||parsed.accent==='#062506'||parsed.accent==='#689291')?'#1b4f1b':parsed.accent,photo:parsed.photo||DEFAULT_PHOTO};saveProfile(migrated);return migrated}}}catch(e){}return {...DEFAULT_PROFILE}}
 function saveProfile(p){
   profile=p;
+  if(p&&p.accent){
+    const c=normalizeAccentColor(p.accent);
+    if(c){
+      p.accent=c;
+      document.documentElement.style.setProperty('--mess-accent',c);
+      try{localStorage.setItem('messPassColor',c)}catch(e){}
+    }
+  }
   const serialized=JSON.stringify(p);
   try{
     localStorage.setItem(KEY,serialized);
@@ -952,6 +961,44 @@ function saveProfile(p){
       return false;
     }
   }
+}
+const DEFAULT_MESS_ACCENT='#1b4f1b';
+function normalizeAccentColor(raw){
+  let s=String(raw||'').trim();
+  if(!s) return '';
+  if(!s.startsWith('#')&&(/^[0-9a-fA-F]{3}$/.test(s)||/^[0-9a-fA-F]{6}$/.test(s))) s='#'+s;
+  if(/^#[0-9a-fA-F]{3}$/.test(s)) s='#'+s[1]+s[1]+s[2]+s[2]+s[3]+s[3];
+  if(/^#[0-9a-fA-F]{6}$/.test(s)) return s.toLowerCase();
+  try{
+    const t=document.createElement('div');
+    t.style.color='';
+    t.style.color=s;
+    if(!t.style.color) return '';
+    document.body.appendChild(t);
+    const comp=getComputedStyle(t).color;
+    t.remove();
+    const m=comp.match(/^rgb\((\d+),\s*(\d+),\s*(\d+)\)$/);
+    if(m) return '#'+[m[1],m[2],m[3]].map(n=>Number(n).toString(16).padStart(2,'0')).join('');
+    return t.style.color;
+  }catch(e){}
+  return '';
+}
+function getMessAccentColor(){
+  const p=getProfile();
+  const fromProfile=normalizeAccentColor(p&&p.accent);
+  let fromKey='';
+  try{fromKey=normalizeAccentColor(localStorage.getItem('messPassColor'))}catch(e){}
+  const chosen=fromProfile||fromKey||DEFAULT_MESS_ACCENT;
+  document.documentElement.style.setProperty('--mess-accent',chosen);
+  return chosen;
+}
+function setMessAccentColor(color){
+  const chosen=normalizeAccentColor(color)||DEFAULT_MESS_ACCENT;
+  document.documentElement.style.setProperty('--mess-accent',chosen);
+  try{localStorage.setItem('messPassColor',chosen)}catch(e){}
+  const cur=getProfile();
+  if(cur&&cur.accent!==chosen) saveProfile({...cur,accent:chosen});
+  return chosen;
 }
 function processProfilePhotoFile(file){
   return new Promise(resolve=>{
@@ -1019,14 +1066,15 @@ function showForm(skipHistory){
  hideInstallBar();
  const canGoBack=!!profile;
  if(canGoBack && typeof setAppRoute==='function') setAppRoute('edit-profile',{skipHistory:!!skipHistory});
- app.innerHTML=`<div class="screen"><div class="header">${canGoBack?'<span class="back" onclick="navigateBack(()=>showCoupon())">←</span>':''}Fill Profile</div><div class="form-wrap">
+ const curAccent=getMessAccentColor();
+ app.innerHTML=`<div class="screen" style="--mess-accent:${esc(curAccent)}" data-accent="${esc(curAccent)}"><div class="header">${canGoBack?'<span class="back" onclick="navigateBack(()=>showCoupon())">←</span>':''}Fill Profile</div><div class="form-wrap">
  <div class="notice">✓ Fill this once. Your profile is saved on this device and reused next time.</div>
- <div class="photo-preview"><img id="photoPreview" src="${profile?.photo||DEFAULT_PHOTO}" onerror="this.style.display='none'"></div>
+ <div class="photo-preview" style="border:2px solid var(--mess-accent,${esc(curAccent)})"><img id="photoPreview" src="${profile?.photo||DEFAULT_PHOTO}" onerror="this.style.display='none'"></div>
  <div class="field"><label>Profile Photo</label><input id="photo" type="file" accept="image/*"></div>
  ${field('name','Full Name',profile&&profile.name!==undefined?profile.name:'Ayush M')}${field('id','ID Number',profile&&profile.id!==undefined?profile.id:'12434322')}${field('mess','Mess Assigned',profile&&profile.mess!==undefined?profile.mess:'Mess BH-4')}${field('program','Program',profile&&profile.program!==undefined?profile.program:'P132:B.Tech. (Computer Science and Engineering)(2022)')}${field('father',"Father's Name",profile&&profile.father!==undefined?profile.father:'Mahesh KC (9483746197)')}${field('mother',"Mother's Name",profile&&profile.mother!==undefined?profile.mother:'Reetha(7013679290)')}${field('hostel','Hostel',profile&&profile.hostel!==undefined?profile.hostel:'Boys Hostel-04-B511-Bed C Mess')}
  <div class="field accent-field"><label>Pass Accent Color</label><div class="accent-controls">
-   <input id="accent" type="color" value="${profile?.accent||'#1b4f1b'}" aria-label="Choose pass accent color">
-   <input id="accentHex" type="text" value="${profile?.accent||'#1b4f1b'}" maxlength="7" spellcheck="false" inputmode="text" aria-label="Pass accent HEX color">
+   <input id="accent" type="color" value="${esc(curAccent)}" aria-label="Choose pass accent color">
+   <input id="accentHex" type="text" value="${esc(curAccent)}" maxlength="7" spellcheck="false" inputmode="text" aria-label="Pass accent HEX color">
  </div><div class="small">Choose a color on your phone or enter the HEX value.</div></div>
  <button class="save" id="save">💾 SAVE PROFILE</button></div></div>`;
  let formNextPhoto=profile?.photo||DEFAULT_PHOTO;
@@ -1050,18 +1098,38 @@ function showForm(skipHistory){
  });
  const accent=document.getElementById('accent');
  const accentHex=document.getElementById('accentHex');
- const normalizeHex=value=>{let x=String(value||'').trim();if(!x.startsWith('#'))x='#'+x;if(/^#[0-9a-fA-F]{6}$/.test(x))return x.toLowerCase();return null};
- accent.addEventListener('input',()=>{accentHex.value=accent.value.toLowerCase()});
- accentHex.addEventListener('input',()=>{const x=normalizeHex(accentHex.value);if(x)accent.value=x});
- accentHex.addEventListener('blur',()=>{const x=normalizeHex(accentHex.value);accentHex.value=x||accent.value.toLowerCase()});
+ let accentEditSource='hex';
+ const syncPickerToHex=()=>{
+   const c=normalizeAccentColor(accent.value);
+   if(c){
+     accentHex.value=c;
+     accentEditSource='picker';
+     document.documentElement.style.setProperty('--mess-accent',c);
+   }
+ };
+ accent.addEventListener('input',syncPickerToHex);
+ accent.addEventListener('change',syncPickerToHex);
+ accentHex.addEventListener('input',()=>{
+   accentEditSource='hex';
+   const x=normalizeAccentColor(accentHex.value);
+   if(x){
+     if(/^#[0-9a-f]{6}$/.test(x)) accent.value=x;
+     document.documentElement.style.setProperty('--mess-accent',x);
+   }
+ });
+ accentHex.addEventListener('blur',()=>{
+   const x=normalizeAccentColor(accentHex.value);
+   const fallback=normalizeAccentColor(accent.value)||curAccent;
+   accentHex.value=x||fallback;
+   if(/^#[0-9a-f]{6}$/.test(accentHex.value)) accent.value=accentHex.value;
+ });
  document.getElementById('save').onclick=async()=>{
    if(formPhotoTask) await formPhotoTask;
    const prev=getProfile();
-   const chosen=normalizeHex(accentHex.value)||accent.value||'#1b4f1b';
+   const chosen=(accentEditSource==='picker'?normalizeAccentColor(accent.value):normalizeAccentColor(accentHex.value))||normalizeAccentColor(accentHex.value)||normalizeAccentColor(accent.value)||getMessAccentColor();
    const fTxt=v('father'), mTxt=v('mother');
    const fp=parseParentContact(fTxt), mp=parseParentContact(mTxt);
    const p={...prev,name:v('name'),id:v('id'),mess:v('mess'),program:v('program'),father:fTxt,fatherName:fp.name,fatherPhone:fp.phone,mother:mTxt,motherName:mp.name,motherPhone:mp.phone,hostel:v('hostel'),accent:chosen,photo:formNextPhoto||DEFAULT_PHOTO};
-   try{localStorage.setItem('messPassColor',chosen)}catch(e){}
    if(saveProfile(p)) navigateBack(()=>showCoupon());
  };
 }
@@ -1204,8 +1272,10 @@ function attachFeedbackHandlers(){
  if(acceptedRaf){cancelAnimationFrame(acceptedRaf);acceptedRaf=null}
  try{sessionStorage.removeItem('messPassActive');sessionStorage.removeItem('messPassVerificationCode');sessionStorage.removeItem('messPassScanMeta')}catch(e){}
  setAppRoute('coupon',{skipHistory:!!skipHistory});
- profile=getProfile();if(!profile){showForm();return}
- app.innerHTML=`<div class="coupon"><div class="header"><span class="back" onclick="navigateBack(()=>showLpuHome('dashboard'))">←</span>Mess Coupon<span class="history">Meal History</span></div><div class="coupon-shell">
+ profile=getProfile();
+getMessAccentColor();if(!profile){showForm();return}
+ const couponAccent=getMessAccentColor();
+ app.innerHTML=`<div class="coupon" style="--mess-accent:${esc(couponAccent)}" data-accent="${esc(couponAccent)}"><div class="header"><span class="back" onclick="navigateBack(()=>showLpuHome('dashboard'))">←</span>Mess Coupon<span class="history">Meal History</span></div><div class="coupon-shell">
  <div class="coupon-card" id="profilePhotoAccess"><div class="coupon-photo"><img src="${profile.photo}" alt="Profile"></div><div class="nameid">${esc(profile.name)} ${esc(profile.id)}</div><div class="detail"><strong>Father's Name</strong>${esc(profile.father)}</div><div class="detail"><strong>Mother's Name</strong>${esc(profile.mother)}</div><div class="detail"><strong>Program Name</strong>${esc(profile.program)}</div><div class="detail"><strong>Hostel</strong>${esc(profile.hostel)}</div></div>
  <div class="instruction">Tap on the meal name to scan<br>and avail food.</div><button class="rate" id="rateUsBtn" type="button"><span class="rate-star">★</span> RATE US</button>
  <div class="meal-grid"><button class="meal" data-meal="Breakfast">BreakFast <span>→</span></button><button class="meal" data-meal="Lunch">Lunch <span>→</span></button><button class="meal" data-meal="Dinner">Dinner <span>→</span></button></div>
@@ -1310,6 +1380,7 @@ async function showScanner(){
  hideInstallBar();
  stopCamera();
  setAppRoute('scanner');
+ getMessAccentColor();
 
  const dotCount=48;
  const dotsMarkup=Array.from({length:dotCount},()=>'<span class="dot"></span>').join('');
@@ -1800,11 +1871,13 @@ function showPass(skipHistory,replaceFromScanner){
  if(dtTimer){clearInterval(dtTimer);dtTimer=null}
  if(acceptedRaf){cancelAnimationFrame(acceptedRaf);acceptedRaf=null}
  profile=getProfile();
+getMessAccentColor();
+ const passAccent=getMessAccentColor();
  const mealDisplay=(selectedMeal==='Breakfast')?'BreakFast':(selectedMeal||'Lunch');
  const verificationCode=getPassVerificationCode(false);
  try{sessionStorage.setItem('messPassActive',JSON.stringify({meal:mealDisplay,code:verificationCode}))}catch(e){}
  setAppRoute('pass',{skipHistory:!!skipHistory,replace:!!replaceFromScanner});
- app.innerHTML=`<div class="pass">
+ app.innerHTML=`<div class="pass" style="--mess-accent:${esc(passAccent)}" data-accent="${esc(passAccent)}">
 <div class="topbar">
   <div class="handle"></div>
   <span>Mess Pass</span>
@@ -1843,7 +1916,7 @@ function showPass(skipHistory,replaceFromScanner){
       <div class="approved">Meal Approved</div>
       <div class="rate-wrap"><button class="rate-btn" id="passRateUsBtn" type="button">⭐ RATE US</button></div>
     </div>
-    <div class="brown-box">
+    <div class="brown-box" style="background-color:${esc(passAccent)}">
       <div class="brown-inner">
         <video id="acceptedVideo" src="${EMBEDDED_ACCEPTED_VIDEO}" autoplay loop muted playsinline style="width:94%;height:94%;object-fit:contain;display:block;margin-left:14px;margin-top:10px;filter:brightness(1.06) contrast(1.06);"></video>
         <canvas id="acceptedCanvas" style="position:absolute;top:0;left:0;width:94%;height:94%;object-fit:contain;display:none;margin-left:14px;margin-top:10px;pointer-events:none;"></canvas>
@@ -1955,24 +2028,17 @@ ${getFeedbackModalMarkup()}
  if(brownBox){
    let tapCount=0;
    let tapTimer=null;
-   const defaultColor="#1b4f1b";
-   const savedColor=localStorage.getItem("messPassColor")||profile.accent||defaultColor;
+   const savedColor=getMessAccentColor();
    if(savedColor) brownBox.style.backgroundColor=savedColor;
 
    function openColorPicker(){
-     const current=localStorage.getItem("messPassColor")||profile.accent||defaultColor;
+     const current=getMessAccentColor();
      const input=window.prompt("Enter HTML color code:\n\nExample: #FF0000",current);
      if(input===null) return;
-     let val=input.trim();
-     if(!val) return;
-     if(!val.startsWith('#') && /^[0-9a-fA-F]{3,8}$/.test(val)) val='#'+val;
-     const tester=document.createElement('div');
-     tester.style.color='';
-     tester.style.color=val;
-     if(!tester.style.color) return;
-     brownBox.style.backgroundColor=val;
-     localStorage.setItem("messPassColor",val);
-     saveProfile({...getProfile(),accent:val});
+     const normalized=normalizeAccentColor(input);
+     if(!normalized) return;
+     const applied=setMessAccentColor(normalized);
+     brownBox.style.backgroundColor=applied;
    }
 
    function registerTap(){
@@ -2275,7 +2341,8 @@ function showLpuHome(tab,skipHistory){
   const targetRoute=lpuTab||'dashboard';
   const isColdRoot=!currentAppRoute && (!location.hash || location.hash==='#'+targetRoute);
   setAppRoute(targetRoute,{skipHistory:!!skipHistory,replace:isColdRoot});
-  profile=getProfile();if(!profile){showForm();return}
+  profile=getProfile();
+getMessAccentColor();if(!profile){showForm();return}
   const titles={dashboard:'Dashboard',happenings:'Happenings',rms:'RMS',marks:'View Marks'};
   let bodyMarkup='';
   if(lpuTab==='dashboard'){
@@ -2554,6 +2621,7 @@ function filterAnn(cat,btn){
 }
 function openLpuEdu(skipHistory){
   profile=getProfile();
+getMessAccentColor();
   openLpuSubpage('EDU Revolution',`
     <div style="background:linear-gradient(180deg,#081c36,#0e2d4d);min-height:calc(100dvh - 52px);padding:20px 16px;color:#fff;text-align:center">
       <div style="width:74px;height:74px;border-radius:50%;overflow:hidden;margin:0 auto 10px;border:2px solid #fff"><img src="${profile.photo}" style="width:100%;height:100%;object-fit:cover"></div>
@@ -2643,6 +2711,7 @@ function openLpuTimetable(skipHistory){
 function openLpuProfile(skipHistory){
   closeLpuDrawer(true);
   profile=getProfile();
+getMessAccentColor();
   openLpuSubpage('Profile',`
     <div class="lpu-prof-wrap">
       <div class="lpu-prof-hero">
@@ -2881,6 +2950,7 @@ function initInstallBar(){
 }
 
 profile=getProfile();
+getMessAccentColor();
 if(!profile){
   showForm(true);
 }else{
