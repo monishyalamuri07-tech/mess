@@ -817,7 +817,7 @@ button,input{font:inherit}
 .lpu-tile-badge{position:absolute;top:-8px;right:-5px;background:linear-gradient(90deg, #FE7972 0%, #FDAA76 50%, #FFDC7A 100%);color:#303030;font-size:12.5px;font-weight:500;padding:2px 7px;border-radius:6px;line-height:1.25;letter-spacing:normal;box-shadow:0 1px 4px rgba(50,50,50,.14)}
 .lpu-tile-x{position:absolute;top:-8px;right:-5px;background:linear-gradient(90deg, #FE7972 0%, #FDAA76 50%, #FFDC7A 100%);color:#303030;font-size:12.5px;font-weight:500;width:22px;height:22px;border-radius:6px;display:flex;align-items:center;justify-content:center;letter-spacing:normal;box-shadow:0 1px 4px rgba(50,50,50,.14)}
 .dashboard-tile-icon{width:64px;height:64px;min-width:64px;min-height:64px;object-fit:contain;display:block;margin-left:auto;margin-right:auto}
-.lpu-tile-ico{width:64px;height:64px;min-width:64px;min-height:64px;margin:auto;display:flex;align-items:center;justify-content:center;background:transparent;color:var(--lpu-text)}
+.lpu-tile-ico{width:64px;height:64px;min-width:64px;min-height:64px;margin:4px auto 8px;display:flex;align-items:center;justify-content:center;background:transparent;color:var(--lpu-text)}
 .lpu-tile-ico svg{width:64px;height:64px;min-width:64px;min-height:64px;object-fit:contain;display:block;margin-left:auto;margin-right:auto;flex-shrink:0}
 .lpu-tile-label{font-size:clamp(11.5px,3vw,13px);font-size:clamp(11px,3.25cqw,13px);font-weight:400;color:#303030;line-height:1.22;letter-spacing:normal;text-align:center;word-break:normal;overflow-wrap:normal;background:#FFC890;border-radius:6px;padding:4px 6px;width:100%;display:flex;align-items:center;justify-content:center}
 .lpu-bnav{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:430px;height:calc(62px + env(safe-area-inset-bottom,0px));padding-bottom:env(safe-area-inset-bottom,0px);background:#FFFFFF;border-top:1px solid var(--lpu-border);display:grid;grid-template-columns:repeat(4,1fr);z-index:26}
@@ -931,12 +931,95 @@ let profile=null, selectedMeal='Lunch', activeStream=null, passTimer=null, passR
 const app=document.getElementById('app');
 function esc(s){return String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[c]))}
 function getProfile(){try{const saved=localStorage.getItem(KEY);if(saved)return JSON.parse(saved);for(const k of ['messPassProfileV13','messPassProfileV12','messPassProfileV11','messPassProfileV10']){const old=localStorage.getItem(k);if(old){const parsed=JSON.parse(old);const migrated={...DEFAULT_PROFILE,...parsed,accent:(!parsed.accent||parsed.accent==='#062506'||parsed.accent==='#689291')?'#1b4f1b':parsed.accent,photo:parsed.photo||DEFAULT_PHOTO};saveProfile(migrated);return migrated}}}catch(e){}return {...DEFAULT_PROFILE}}
-function saveProfile(p){localStorage.setItem(KEY,JSON.stringify(p));profile=p}
+function saveProfile(p){
+  profile=p;
+  const serialized=JSON.stringify(p);
+  try{
+    localStorage.setItem(KEY,serialized);
+    return true;
+  }catch(e){
+    try{
+      for(let i=localStorage.length-1;i>=0;i--){
+        const k=localStorage.key(i);
+        if(k&&(k.startsWith('qrCache_')||/^messPassProfileV1[0-3]$/.test(k))){
+          localStorage.removeItem(k);
+        }
+      }
+      localStorage.setItem(KEY,serialized);
+      return true;
+    }catch(e2){
+      alert('Unable to save profile photo on this device (storage full). Please choose a smaller image.');
+      return false;
+    }
+  }
+}
+function processProfilePhotoFile(file){
+  return new Promise(resolve=>{
+    if(!file){resolve('');return}
+    const readRaw=()=>new Promise(res=>{
+      const r=new FileReader();
+      r.onload=()=>res(typeof r.result==='string'?r.result:'');
+      r.onerror=()=>res('');
+      r.readAsDataURL(file);
+    });
+    const renderImg=async()=>{
+      const maxDim=420;
+      const drawToJpeg=(source,w,h)=>{
+        if(!w||!h) return '';
+        const scale=Math.min(1,maxDim/Math.max(w,h));
+        const cw=Math.max(1,Math.round(w*scale));
+        const ch=Math.max(1,Math.round(h*scale));
+        const c=document.createElement('canvas');
+        c.width=cw; c.height=ch;
+        const ctx=c.getContext('2d');
+        if(!ctx) return '';
+        ctx.fillStyle='#ffffff';
+        ctx.fillRect(0,0,cw,ch);
+        ctx.drawImage(source,0,0,cw,ch);
+        let out=c.toDataURL('image/jpeg',0.82);
+        if(out.length>180000) out=c.toDataURL('image/jpeg',0.66);
+        return out;
+      };
+      if(typeof createImageBitmap==='function'){
+        try{
+          const bmp=await createImageBitmap(file);
+          const out=drawToJpeg(bmp,bmp.width,bmp.height);
+          if(typeof bmp.close==='function') bmp.close();
+          if(out){resolve(out);return}
+        }catch(e){}
+      }
+      const raw=await readRaw();
+      if(!raw){resolve('');return}
+      if(file.type==='image/svg+xml' && raw.length<200000){resolve(raw);return}
+      const img=new Image();
+      img.onload=()=>{
+        const out=drawToJpeg(img,img.naturalWidth||img.width,img.naturalHeight||img.height);
+        resolve(out||raw);
+      };
+      img.onerror=()=>resolve(raw);
+      img.src=raw;
+    };
+    renderImg();
+  });
+}
+function parseParentContact(raw){
+  const s=String(raw||'').trim();
+  const m=s.match(/^(.*?)\s*\(([^)]*)\)\s*$/);
+  if(m) return {name:m[1].trim(),phone:m[2].trim()};
+  return {name:s,phone:''};
+}
+function formatParentContact(name,phone){
+  const n=String(name||'').trim(), ph=String(phone||'').trim();
+  if(!n && !ph) return '';
+  return ph ? (n ? `${n} (${ph})` : `(${ph})`) : n;
+}
 async function enterFullscreen(){}
 async function exitFullscreen(){}
-function showForm(){
+function showForm(skipHistory){
  hideInstallBar();
- app.innerHTML=`<div class="screen"><div class="header">${profile?'<span class="back" onclick="showCoupon()">←</span>':''}Fill Profile</div><div class="form-wrap">
+ const canGoBack=!!profile;
+ if(canGoBack && typeof setAppRoute==='function') setAppRoute('edit-profile',{skipHistory:!!skipHistory});
+ app.innerHTML=`<div class="screen"><div class="header">${canGoBack?'<span class="back" onclick="navigateBack(()=>showCoupon())">←</span>':''}Fill Profile</div><div class="form-wrap">
  <div class="notice">✓ Fill this once. Your profile is saved on this device and reused next time.</div>
  <div class="photo-preview"><img id="photoPreview" src="${profile?.photo||DEFAULT_PHOTO}" onerror="this.style.display='none'"></div>
  <div class="field"><label>Profile Photo</label><input id="photo" type="file" accept="image/*"></div>
@@ -946,28 +1029,57 @@ function showForm(){
    <input id="accentHex" type="text" value="${profile?.accent||'#1b4f1b'}" maxlength="7" spellcheck="false" inputmode="text" aria-label="Pass accent HEX color">
  </div><div class="small">Choose a color on your phone or enter the HEX value.</div></div>
  <button class="save" id="save">💾 SAVE PROFILE</button></div></div>`;
- const photo=document.getElementById('photo'); photo.addEventListener('change',e=>{const f=e.target.files[0];if(f){const r=new FileReader();r.onload=()=>{document.getElementById('photoPreview').src=r.result;document.getElementById('photoPreview').style.display='block'};r.readAsDataURL(f)}});
+ let formNextPhoto=profile?.photo||DEFAULT_PHOTO;
+ let formPhotoTask=null;
+ const photo=document.getElementById('photo');
+ photo.addEventListener('change',e=>{
+   const f=e.target.files&&e.target.files[0];
+   if(!f)return;
+   const saveBtnEl=document.getElementById('save');
+   if(saveBtnEl) saveBtnEl.textContent='⏳ Processing Photo...';
+   formPhotoTask=processProfilePhotoFile(f).then(dataUrl=>{
+     if(dataUrl){
+       formNextPhoto=dataUrl;
+       const prevEl=document.getElementById('photoPreview');
+       if(prevEl){prevEl.src=dataUrl;prevEl.style.display='block';}
+     }
+   }).finally(()=>{
+     formPhotoTask=null;
+     if(saveBtnEl) saveBtnEl.textContent='💾 SAVE PROFILE';
+   });
+ });
  const accent=document.getElementById('accent');
  const accentHex=document.getElementById('accentHex');
  const normalizeHex=value=>{let x=String(value||'').trim();if(!x.startsWith('#'))x='#'+x;if(/^#[0-9a-fA-F]{6}$/.test(x))return x.toLowerCase();return null};
  accent.addEventListener('input',()=>{accentHex.value=accent.value.toLowerCase()});
  accentHex.addEventListener('input',()=>{const x=normalizeHex(accentHex.value);if(x)accent.value=x});
  accentHex.addEventListener('blur',()=>{const x=normalizeHex(accentHex.value);accentHex.value=x||accent.value.toLowerCase()});
- document.getElementById('save').onclick=()=>{const chosen=normalizeHex(accentHex.value)||accent.value||'#1b4f1b';const previewEl=document.getElementById('photoPreview');const photoVal=(previewEl&&previewEl.getAttribute('src'))||DEFAULT_PHOTO;const p={name:v('name'),id:v('id'),mess:v('mess'),program:v('program'),father:v('father'),mother:v('mother'),hostel:v('hostel'),accent:chosen,photo:photoVal};localStorage.setItem('messPassColor',chosen);saveProfile(p);showCoupon()};
+ document.getElementById('save').onclick=async()=>{
+   if(formPhotoTask) await formPhotoTask;
+   const prev=getProfile();
+   const chosen=normalizeHex(accentHex.value)||accent.value||'#1b4f1b';
+   const fTxt=v('father'), mTxt=v('mother');
+   const fp=parseParentContact(fTxt), mp=parseParentContact(mTxt);
+   const p={...prev,name:v('name'),id:v('id'),mess:v('mess'),program:v('program'),father:fTxt,fatherName:fp.name,fatherPhone:fp.phone,mother:mTxt,motherName:mp.name,motherPhone:mp.phone,hostel:v('hostel'),accent:chosen,photo:formNextPhoto||DEFAULT_PHOTO};
+   try{localStorage.setItem('messPassColor',chosen)}catch(e){}
+   if(saveProfile(p)) navigateBack(()=>showCoupon());
+ };
 }
 function field(id,label,val){return `<div class="field"><label>${label}</label><input id="${id}" type="text" value="${esc(val)}"></div>`}
 function v(id){return document.getElementById(id).value}
 
-function closeFeedback(){
+function closeFeedback(fromPopstate){
     const modal=document.getElementById('feedbackModal');
     if(modal)modal.classList.remove('open');
     const msg=document.getElementById('feedbackMessage');
     if(msg)msg.classList.remove('show');
+    if(!fromPopstate && typeof popOverlayState==='function') popOverlayState('feedback');
 }
 function openFeedback(){
     const modal=document.getElementById('feedbackModal');
     if(!modal)return;
     modal.classList.add('open');
+    if(typeof pushOverlayState==='function') pushOverlayState('feedback');
     document.getElementById('feedbackForm').classList.remove('show');
     document.getElementById('feedbackScroll').scrollTop=0;
     document.querySelectorAll('.feedback-star').forEach(star=>{
@@ -1069,7 +1181,7 @@ function getFeedbackModalMarkup(){
 }
 function attachFeedbackHandlers(){
   const closeBtn = document.getElementById('feedbackClose');
-  if(closeBtn) closeBtn.onclick = closeFeedback;
+  if(closeBtn) closeBtn.onclick = () => closeFeedback();
   document.querySelectorAll('.feedback-star').forEach(star=>star.onclick=()=>selectFeedbackRating(Number(star.dataset.rating)));
   document.querySelectorAll('.feedback-meal').forEach(btn=>btn.onclick=()=>{
     document.querySelectorAll('.feedback-meal').forEach(x=>x.classList.remove('selected'));
@@ -1084,16 +1196,16 @@ function attachFeedbackHandlers(){
     closeFeedback();
   };
 }
- async function showCoupon(){
+ async function showCoupon(skipHistory){
  stopCamera();
  if(passTimer){clearInterval(passTimer);passTimer=null}
  if(passReturnTimer){clearTimeout(passReturnTimer);passReturnTimer=null}
  if(dtTimer){clearInterval(dtTimer);dtTimer=null}
  if(acceptedRaf){cancelAnimationFrame(acceptedRaf);acceptedRaf=null}
  try{sessionStorage.removeItem('messPassActive');sessionStorage.removeItem('messPassVerificationCode');sessionStorage.removeItem('messPassScanMeta')}catch(e){}
- if(location.hash!=='#coupon'){try{history.pushState({view:'coupon'},'','#coupon')}catch(e){location.hash='coupon'}}
+ setAppRoute('coupon',{skipHistory:!!skipHistory});
  profile=getProfile();if(!profile){showForm();return}
- app.innerHTML=`<div class="coupon"><div class="header"><span class="back" onclick="showLpuHome()">←</span>Mess Coupon<span class="history">Meal History</span></div><div class="coupon-shell">
+ app.innerHTML=`<div class="coupon"><div class="header"><span class="back" onclick="navigateBack(()=>showLpuHome('dashboard'))">←</span>Mess Coupon<span class="history">Meal History</span></div><div class="coupon-shell">
  <div class="coupon-card" id="profilePhotoAccess"><div class="coupon-photo"><img src="${profile.photo}" alt="Profile"></div><div class="nameid">${esc(profile.name)} ${esc(profile.id)}</div><div class="detail"><strong>Father's Name</strong>${esc(profile.father)}</div><div class="detail"><strong>Mother's Name</strong>${esc(profile.mother)}</div><div class="detail"><strong>Program Name</strong>${esc(profile.program)}</div><div class="detail"><strong>Hostel</strong>${esc(profile.hostel)}</div></div>
  <div class="instruction">Tap on the meal name to scan<br>and avail food.</div><button class="rate" id="rateUsBtn" type="button"><span class="rate-star">★</span> RATE US</button>
  <div class="meal-grid"><button class="meal" data-meal="Breakfast">BreakFast <span>→</span></button><button class="meal" data-meal="Lunch">Lunch <span>→</span></button><button class="meal" data-meal="Dinner">Dinner <span>→</span></button></div>
@@ -1197,7 +1309,7 @@ function decodeQrFromImageFile(file,onResult){
 async function showScanner(){
  hideInstallBar();
  stopCamera();
- if(location.hash!=='#scanner'){try{history.pushState({view:'scanner'},'','#scanner')}catch(e){location.hash='scanner'}}
+ setAppRoute('scanner');
 
  const dotCount=48;
  const dotsMarkup=Array.from({length:dotCount},()=>'<span class="dot"></span>').join('');
@@ -1414,11 +1526,11 @@ async function showScanner(){
    autoNavTimer=setTimeout(()=>{
      autoNavTimer=null;
      stopCamera();
-     showPass();
+     showPass(false,true);
    },700);
  };
 
- document.getElementById('scannerBackBtn').onclick=()=>{stopCamera();showCoupon()};
+ document.getElementById('scannerBackBtn').onclick=()=>{stopCamera();navigateBack(()=>showCoupon())};
  document.getElementById('scannerRetryBtn').onclick=()=>{showScanner()};
 
  const fileInput=document.getElementById('scannerFileInput');
@@ -1531,6 +1643,7 @@ async function showScanner(){
 }
 
 function stopCamera(){
+ if(scanTimer){clearTimeout(scanTimer);scanTimer=null}
  if(typeof scannerCleanup==='function'){try{scannerCleanup()}catch(e){} scannerCleanup=null}
  if(activeStream){activeStream.getTracks().forEach(t=>t.stop());activeStream=null}
 }
@@ -1648,23 +1761,21 @@ function attachProfilePhotoUpload(el,onUpdated){
     const input=document.createElement('input');
     input.type='file';
     input.accept='image/*';
-    input.style.display='none';
+    input.style.cssText='position:fixed;top:-99px;left:-99px;width:1px;height:1px;opacity:0;pointer-events:none';
     document.body.appendChild(input);
-    input.addEventListener('change',()=>{
+    input.addEventListener('change',async()=>{
       const f=input.files && input.files[0];
       if(f){
-        const r=new FileReader();
-        r.onload=()=>{
-          const dataUrl=String(r.result||'');
-          if(!dataUrl) return;
+        const dataUrl=await processProfilePhotoFile(f);
+        if(dataUrl){
           const updated={...getProfile(),photo:dataUrl};
-          try{saveProfile(updated)}catch(err){}
-          const img=el.querySelector('img');
-          if(img) img.src=dataUrl;
-          document.querySelectorAll('.lpu-drawer-avatar img').forEach(node=>{node.src=dataUrl});
-          if(typeof onUpdated==='function') onUpdated(dataUrl);
-        };
-        r.readAsDataURL(f);
+          if(saveProfile(updated)){
+            const img=el.querySelector('img');
+            if(img) img.src=dataUrl;
+            document.querySelectorAll('.lpu-drawer-avatar img, .coupon-photo img, .avatar-img, .lpu-prof-hero img').forEach(node=>{node.src=dataUrl});
+            if(typeof onUpdated==='function') onUpdated(dataUrl);
+          }
+        }
       }
       input.remove();
     },{once:true});
@@ -1681,7 +1792,7 @@ function attachProfilePhotoUpload(el,onUpdated){
     }
   });
 }
-function showPass(){
+function showPass(skipHistory,replaceFromScanner){
  hideInstallBar();
  stopCamera();
  if(passTimer){clearInterval(passTimer);passTimer=null}
@@ -1692,13 +1803,12 @@ function showPass(){
  const mealDisplay=(selectedMeal==='Breakfast')?'BreakFast':(selectedMeal||'Lunch');
  const verificationCode=getPassVerificationCode(false);
  try{sessionStorage.setItem('messPassActive',JSON.stringify({meal:mealDisplay,code:verificationCode}))}catch(e){}
- if(location.hash==='#scanner'){try{history.replaceState({view:'pass',meal:mealDisplay},'','#pass')}catch(e){location.hash='pass'}}
- else if(location.hash!=='#pass'){try{history.pushState({view:'pass',meal:mealDisplay},'','#pass')}catch(e){location.hash='pass'}}
+ setAppRoute('pass',{skipHistory:!!skipHistory,replace:!!replaceFromScanner});
  app.innerHTML=`<div class="pass">
 <div class="topbar">
   <div class="handle"></div>
   <span>Mess Pass</span>
-  <button class="close-btn" type="button" onclick="showCoupon()">✕</button>
+  <button class="close-btn" type="button" onclick="closeMessPass()">✕</button>
 </div>
 <div class="wrap">
   <article class="card">
@@ -1889,6 +1999,58 @@ ${getFeedbackModalMarkup()}
 /* ===== LPU Touch Interface (Reference Video) ===== */
 let lpuTab='dashboard';
 let lpuInfoShown=false;
+try{lpuInfoShown=sessionStorage.getItem('lpuInfoShown')==='1'}catch(e){}
+let currentAppRoute='';
+let scanTimer=null;
+
+function getHashRoute(){
+  return (location.hash||'').replace(/^#/,'').trim();
+}
+function setAppRoute(route,opts){
+  const o=opts||{};
+  const next=String(route||'dashboard').replace(/^#/,'');
+  currentAppRoute=next;
+  try{sessionStorage.setItem('lpuCurrentRoute',next)}catch(e){}
+  const targetHash='#'+next;
+  const curIdx=(history.state&&typeof history.state.idx==='number')?history.state.idx:0;
+  if(o.skipHistory){
+    if(!history.state||!history.state.appRoute||history.state.appRoute!==next){
+      try{history.replaceState({appRoute:next,idx:curIdx},'',targetHash)}catch(e){}
+    }
+    return;
+  }
+  const hasOverlay=!!(history.state&&history.state.overlay);
+  if(o.replace||hasOverlay||location.hash===targetHash){
+    const nextIdx=(hasOverlay&&history.state.appRoute!==next)?(curIdx+1):curIdx;
+    try{history.replaceState({appRoute:next,idx:o.replace?curIdx:nextIdx},'',targetHash)}catch(e){location.hash=next}
+    return;
+  }
+  try{history.pushState({appRoute:next,idx:curIdx+1},'',targetHash)}catch(e){location.hash=next}
+}
+function pushOverlayState(overlayName){
+  const curIdx=(history.state&&typeof history.state.idx==='number')?history.state.idx:0;
+  const route=currentAppRoute||getHashRoute()||'dashboard';
+  if(history.state&&history.state.overlay===overlayName) return;
+  try{history.pushState({appRoute:route,idx:curIdx,overlay:overlayName},'','#'+route)}catch(e){}
+}
+function popOverlayState(overlayName){
+  if(history.state&&(!overlayName||history.state.overlay===overlayName)&&history.state.overlay){
+    history.back();
+  }
+}
+function navigateBack(fallbackFn){
+  const curIdx=(history.state&&typeof history.state.idx==='number')?history.state.idx:0;
+  if(curIdx>0){
+    history.back();
+    return;
+  }
+  if(typeof fallbackFn==='function') fallbackFn();
+  else showLpuHome('dashboard');
+}
+function closeMessPass(){
+  try{sessionStorage.removeItem('messPassActive')}catch(e){}
+  navigateBack(()=>showCoupon());
+}
 const LPU_TILES=[
   {id:'announce',label:'Announce',badge:'8',icon:'megaphone'},
   {id:'edu',label:'Edu Revolution',highlight:true,icon:'grad'},
@@ -2032,7 +2194,8 @@ function showLpuSplash(){
   app.innerHTML=`<div class="lpu-splash"><img src="./icons/icon-192.png?v=42" alt="LPUTouch"></div>`;
   setTimeout(()=>{
     try{sessionStorage.setItem('lpuSplashDone','1')}catch(e){}
-    showLpuHome('dashboard');
+    const target=getHashRoute()||'dashboard';
+    renderAppRoute(target,true);
   },550);
 }
 function openLpuDrawer(){
@@ -2040,48 +2203,78 @@ function openLpuDrawer(){
   if(bg)bg.classList.add('open');
   if(dr)dr.classList.add('open');
   hideInstallBar();
+  pushOverlayState('drawer');
 }
-function closeLpuDrawer(){
+function closeLpuDrawer(fromInternal){
   const bg=document.getElementById('lpuDrawerBg'), dr=document.getElementById('lpuDrawer');
   if(bg)bg.classList.remove('open');
   if(dr)dr.classList.remove('open');
   updateInstallBarVisibility();
+  if(!fromInternal) popOverlayState('drawer');
 }
-function handleLpuRoute(id){
-  closeLpuDrawer();
-  if(id==='mess' || id==='Mess Food Scanner'){showCoupon();return}
-  if(id==='marks' || id==='View Marks'){showLpuHome('marks');return}
-  if(id==='happenings'){showLpuHome('happenings');return}
+function closeLpuInfoModal(fromInternal){
+  const m=document.getElementById('lpuInfoModal');
+  if(m)m.classList.remove('open');
+  updateInstallBarVisibility();
+  if(!fromInternal) popOverlayState('info');
+}
+function handleLpuRoute(id,skipHistory){
+  closeLpuDrawer(true);
+  const sh=!!skipHistory;
+  if(id==='mess' || id==='Mess Food Scanner' || id==='coupon'){showCoupon(sh);return}
+  if(id==='marks' || id==='View Marks'){showLpuHome('marks',sh);return}
+  if(id==='happenings'){showLpuHome('happenings',sh);return}
+  if(id==='dashboard'){showLpuHome('dashboard',sh);return}
   if(id==='rms' || id==='RMS Scanner' || id==='RMS Request Status' || id==='rms-status'){
-    if(id==='rms-status' || id==='RMS Request Status'){openLpuSubpage('RMS Request Status','<div class="lpu-card-list"><div class="lpu-card-box"><h4>No Pending RMS Requests</h4><p>All previously submitted queries have been resolved.</p><div class="lpu-card-meta">Updated Today</div></div></div>');return}
-    showLpuHome('rms');return;
+    if(id==='rms-status' || id==='RMS Request Status'){openLpuSubpage('RMS Request Status','<div class="lpu-card-list"><div class="lpu-card-box"><h4>No Pending RMS Requests</h4><p>All previously submitted queries have been resolved.</p><div class="lpu-card-meta">Updated Today</div></div></div>','', 'rms-status', sh);return}
+    showLpuHome('rms',sh);return;
   }
-  if(id==='announce'){openLpuAnnouncements();return}
-  if(id==='edu'){openLpuEdu();return}
-  if(id==='fee' || id==='Fee Statement'){openLpuFeeStatement();return}
-  if(id==='attendance' || id==='Attendance'){openLpuAttendance();return}
-  if(id==='assignment'){openLpuAssignments();return}
-  if(id==='results'){openLpuResults();return}
-  if(id==='exams'){openLpuExams();return}
-  if(id==='practical' || id==='Practical Conduct Feedback'){openLpuPractical();return}
-  if(id==='laundry' || id==='Laundry'){openLpuLaundry();return}
-  if(id==='timetable' || id==='Time table'){openLpuTimetable();return}
+  if(id==='announce'){openLpuAnnouncements(sh);return}
+  if(id==='edu'){openLpuEdu(sh);return}
+  if(id==='fee' || id==='Fee Statement'){openLpuFeeStatement(sh);return}
+  if(id==='attendance' || id==='Attendance'){openLpuAttendance(sh);return}
+  if(id==='assignment'){openLpuAssignments(sh);return}
+  if(id==='results'){openLpuResults(sh);return}
+  if(id==='exams'){openLpuExams(sh);return}
+  if(id==='practical' || id==='Practical Conduct Feedback'){openLpuPractical(sh);return}
+  if(id==='laundry' || id==='Laundry'){openLpuLaundry(sh);return}
+  if(id==='timetable' || id==='Time table'){openLpuTimetable(sh);return}
+  if(id==='messages'){openLpuMessages(sh);return}
+  if(id==='messages-history'){openLpuSubpage('Messages History','<div class="lpu-card-list"><div class="lpu-card-box"><h4>Room Cleaning</h4><p>Housekeeping service scheduled.</p><div class="lpu-card-meta">Entry Date : 04-12-2026</div></div></div>','', 'messages-history', sh);return}
+  if(id==='profile'){openLpuProfile(sh);return}
+  if(id==='lpu-profile-edit'){openLpuProfileEditor(sh);return}
+  if(id==='your-dost'){openLpuSubpage('Your Dost','<div class="lpu-card-list"><div class="lpu-card-box"><h4>YourDost Counseling</h4><p>24x7 emotional wellness and campus counseling support is available for LPU students.</p></div></div>','', 'your-dost', sh);return}
   if(id==='leave' || id==='Hostel Leave Slip'){
-    openLpuSubpage('Hostel Leave Slip',`<div class="lpu-card-list"><div class="lpu-card-box"><h4>${esc(profile.hostel)}</h4><p>No active hostel leave slip applied.</p><div class="lpu-card-meta">Student ID: ${esc(profile.id)}</div></div></div>`);return;
+    openLpuSubpage('Hostel Leave Slip',`<div class="lpu-card-list"><div class="lpu-card-box"><h4>${esc(profile.hostel)}</h4><p>No active hostel leave slip applied.</p><div class="lpu-card-meta">Student ID: ${esc(profile.id)}</div></div></div>`,'', 'leave', sh);return;
   }
-  if(id==='Student Class Feedback'){openStudentFeedback();return}
-  if(id==='App Feedback'){showLpuHome('dashboard');setTimeout(openFeedback,50);return}
-  openLpuSubpage(String(id),`<div class="lpu-card-list"><div class="lpu-card-box"><h4>${esc(String(id))}</h4><p>No pending records found for ${esc(profile.name)} (${esc(profile.id)}).</p><div class="lpu-card-meta">${esc(profile.program)}</div></div></div>`);
+  if(id==='Student Class Feedback' || id==='student-feedback'){openStudentFeedback(sh);return}
+  if(id==='App Feedback'){showLpuHome('dashboard',sh);setTimeout(openFeedback,50);return}
+  openLpuSubpage(String(id),`<div class="lpu-card-list"><div class="lpu-card-box"><h4>${esc(String(id))}</h4><p>No pending records found for ${esc(profile.name)} (${esc(profile.id)}).</p><div class="lpu-card-meta">${esc(profile.program)}</div></div></div>`,'', 'item/'+encodeURIComponent(String(id)), sh);
 }
-function showLpuHome(tab){
+function renderAppRoute(route,skipHistory){
+  const r=String(route||'dashboard').replace(/^#/,'').trim()||'dashboard';
+  if(r==='pass'){showPass(!!skipHistory);return}
+  if(r==='coupon'||r==='scanner'){showCoupon(!!skipHistory);return}
+  if(r==='edit-profile'){showForm(!!skipHistory);return}
+  if(r.startsWith('item/')){
+    let itemName='Menu';
+    try{itemName=decodeURIComponent(r.slice(5))}catch(e){itemName=r.slice(5)}
+    handleLpuRoute(itemName,!!skipHistory);
+    return;
+  }
+  handleLpuRoute(r,!!skipHistory);
+}
+function showLpuHome(tab,skipHistory){
   stopCamera();
   if(passTimer){clearInterval(passTimer);passTimer=null}
   if(passReturnTimer){clearTimeout(passReturnTimer);passReturnTimer=null}
   if(dtTimer){clearInterval(dtTimer);dtTimer=null}
   if(acceptedRaf){cancelAnimationFrame(acceptedRaf);acceptedRaf=null}
   try{sessionStorage.removeItem('messPassActive');sessionStorage.removeItem('messPassVerificationCode');sessionStorage.removeItem('messPassScanMeta')}catch(e){}
-  if(location.hash==='#pass'||location.hash==='#coupon'){try{history.replaceState(null,'',location.pathname+location.search)}catch(e){location.hash=''}}
   if(tab) lpuTab=tab;
+  const targetRoute=lpuTab||'dashboard';
+  const isColdRoot=!currentAppRoute && (!location.hash || location.hash==='#'+targetRoute);
+  setAppRoute(targetRoute,{skipHistory:!!skipHistory,replace:isColdRoot});
   profile=getProfile();if(!profile){showForm();return}
   const titles={dashboard:'Dashboard',happenings:'Happenings',rms:'RMS',marks:'View Marks'};
   let bodyMarkup='';
@@ -2096,7 +2289,7 @@ function showLpuHome(tab){
     bodyMarkup=`
       <div class="lpu-sec-head">
         <h3 class="lpu-sec-title">Today's Timetable</h3>
-        <button class="lpu-dost-btn" type="button" onclick="openLpuSubpage('Your Dost','<div class=&quot;lpu-card-list&quot;><div class=&quot;lpu-card-box&quot;><h4>YourDost Counseling</h4><p>24x7 emotional wellness and campus counseling support is available for LPU students.</p></div></div>')">Your Dost</button>
+        <button class="lpu-dost-btn" type="button" onclick="handleLpuRoute('your-dost')">Your Dost</button>
       </div>
       <div class="lpu-tt-card" onclick="openLpuTimetable()">
         <div class="lpu-tt-code">INT402</div>
@@ -2186,7 +2379,7 @@ function showLpuHome(tab){
     <div class="lpu-drawer-bg" id="lpuDrawerBg" onclick="closeLpuDrawer()"></div>
     <aside class="lpu-drawer" id="lpuDrawer">
       <div class="lpu-drawer-head" onclick="openLpuProfile()">
-        <div class="lpu-drawer-avatar"><img src="${profile.photo}" alt="Profile"></div>
+        <div class="lpu-drawer-avatar" id="lpuDrawerAvatar" onclick="onLpuDrawerAvatarTap(event)"><img src="${profile.photo}" alt="Profile"></div>
         <div class="lpu-drawer-name">${esc(profile.name)}</div>
         <div class="lpu-drawer-id">${esc(profile.id)}</div>
         <div class="lpu-drawer-prog">${esc(profile.program)}</div>
@@ -2202,11 +2395,11 @@ function showLpuHome(tab){
     </aside>
     <div class="lpu-modal-bg" id="lpuInfoModal">
       <div class="lpu-info-modal">
-        <div class="lpu-info-head"><span></span><span>Important Information</span><button class="lpu-info-close" type="button" onclick="document.getElementById('lpuInfoModal').classList.remove('open');updateInstallBarVisibility()">×</button></div>
+        <div class="lpu-info-head"><span></span><span>Important Information</span><button class="lpu-info-close" type="button" onclick="closeLpuInfoModal()">×</button></div>
         <div class="lpu-info-body">
           <div>• Your class feedback is pending!</div>
           <div style="margin-top:10px">Providing feedback is mandatory for you.</div>
-          <button class="lpu-info-submit" type="button" onclick="document.getElementById('lpuInfoModal').classList.remove('open');updateInstallBarVisibility();openStudentFeedback()">Submit</button>
+          <button class="lpu-info-submit" type="button" onclick="closeLpuInfoModal(true);openStudentFeedback()">Submit</button>
         </div>
       </div>
     </div>
@@ -2215,8 +2408,9 @@ function showLpuHome(tab){
   attachFeedbackHandlers();
   if(!lpuInfoShown && lpuTab==='dashboard'){
     lpuInfoShown=true;
+    try{sessionStorage.setItem('lpuInfoShown','1')}catch(e){}
     const m=document.getElementById('lpuInfoModal');
-    if(m) m.classList.add('open');
+    if(m){m.classList.add('open');pushOverlayState('info');}
   }
   updateInstallBarVisibility();
 }
@@ -2226,11 +2420,13 @@ function filterLpuDrawer(q){
     el.style.display=el.dataset.name.includes(term)?'flex':'none';
   });
 }
-function openLpuSubpage(title,innerHtml,rightBtnHtml){
+function openLpuSubpage(title,innerHtml,rightBtnHtml,routeId,skipHistory){
+  stopCamera();
   hideInstallBar();
+  if(routeId) setAppRoute(routeId,{skipHistory:!!skipHistory});
   app.innerHTML=`<div class="lpu-shell" style="padding-bottom:16px">
     <div class="lpu-sub-head">
-      <button class="lpu-sub-back" type="button" onclick="showLpuHome()">←</button>
+      <button class="lpu-sub-back" type="button" onclick="navigateBack(()=>showLpuHome('dashboard'))">←</button>
       <h2 class="lpu-sub-title">${esc(title)}</h2>
       ${rightBtnHtml||'<span class="lpu-sub-action"></span>'}
     </div>
@@ -2239,7 +2435,7 @@ function openLpuSubpage(title,innerHtml,rightBtnHtml){
   </div>`;
   attachFeedbackHandlers();
 }
-function openLpuMessages(){
+function openLpuMessages(skipHistory){
   const msgs=[
     {t:'Room Cleaning',b:'Dear Student, Housekeeping service for your room is scheduled for today.',m:'Administrator (Dec 04, 2026)'},
     {t:'Important Update: Admit Cards for the SWAYAM July-Dec 2026',b:'Dear Students, The Provisional Admit Cards for SWAYAM Examination are now available.',m:'Sanchit Singla (Dec 04, 2026)'},
@@ -2249,10 +2445,28 @@ function openLpuMessages(){
   openLpuSubpage('My Messages',`
     <div style="padding:10px 14px 4px"><input type="text" placeholder="Search messages..." oninput="document.querySelectorAll('#lpuMsgList .lpu-card-box').forEach(c=>c.style.display=c.textContent.toLowerCase().includes(this.value.toLowerCase())?'block':'none')" style="width:100%;padding:10px 12px;border:1px solid var(--lpu-border);background:var(--lpu-white);color:var(--lpu-text);border-radius:10px;font-size:13px"></div>
     <div class="lpu-card-list" id="lpuMsgList">${msgs.map(x=>`<div class="lpu-card-box"><h4>${esc(x.t)}</h4><p>${esc(x.b)}</p><div class="lpu-card-meta">${esc(x.m)}</div></div>`).join('')}</div>`,
-    `<button class="lpu-sub-action" type="button" onclick="openLpuSubpage('Messages History','<div class=&quot;lpu-card-list&quot;><div class=&quot;lpu-card-box&quot;><h4>Room Cleaning</h4><p>Housekeeping service scheduled.</p><div class=&quot;lpu-card-meta&quot;>Entry Date : 04-12-2026</div></div></div>')">📅</button>`);
+    `<button class="lpu-sub-action" type="button" onclick="handleLpuRoute('messages-history')">📅</button>`,
+    'messages', skipHistory);
 }
 let sfSelectedClass='';
-function openStudentFeedback(){
+function renderSfSelectedCard(cls){
+  const lbl=document.getElementById('sfSelectedText');
+  const area=document.getElementById('sfFormArea');
+  if(!cls){if(lbl)lbl.textContent='Select';if(area){area.style.display='none';area.innerHTML=''}return}
+  if(lbl)lbl.textContent=cls;
+  if(area){
+    area.style.display='block';
+    area.innerHTML=`<div class="lpu-card-box" style="margin:0">
+      <h4>${esc(cls)}</h4>
+      <p style="margin:6px 0 12px">Please rate lecture delivery, clarity, and interaction for this class.</p>
+      <div style="display:flex;gap:8px;margin-bottom:12px" id="sfRateBtns">
+        ${[1,2,3,4,5].map(n=>`<button type="button" onclick="document.querySelectorAll('#sfRateBtns button').forEach((b,idx)=>{b.style.background=idx<${n}?'#FD8073':'#FFFBEF';b.style.color=idx<${n}?'#fff':'#323232'})" style="flex:1;padding:8px 0;border:1px solid #EAE5D9;border-radius:8px;background:#FFFBEF;color:#323232;font-weight:600;cursor:pointer">${n} ★</button>`).join('')}
+      </div>
+      <button type="button" onclick="document.getElementById('sfFormArea').innerHTML='<div class=&quot;lpu-card-box&quot; style=&quot;margin:0&quot;><h4>Feedback Submitted</h4><p>Thank you for submitting feedback for ${esc(cls)}.</p></div>'" style="width:100%;padding:11px;border:none;border-radius:10px;background:linear-gradient(100deg,#FD8073 0%,#FFA77D 50%,#FFD982 100%);color:#fff;font-weight:700;font-size:14px;cursor:pointer">Submit Feedback</button>
+    </div>`;
+  }
+}
+function openStudentFeedback(skipHistory){
   const classes=[
     'INT416 - 35254 - 11/26/2026',
     'MKT258 - 30958 - 11/18/2026',
@@ -2261,7 +2475,12 @@ function openStudentFeedback(){
     'INT411 - 35110 - 9/17/2026',
     'PEAS04 - 31024 - 9/5/2026'
   ];
-  sfSelectedClass='';
+  if(skipHistory){
+    try{sfSelectedClass=sessionStorage.getItem('sfSelectedClass')||''}catch(e){sfSelectedClass=''}
+  }else{
+    sfSelectedClass='';
+    try{sessionStorage.removeItem('sfSelectedClass')}catch(e){}
+  }
   openLpuSubpage('Student Feedback',`
     <div class="lpu-sf-wrap">
       <div class="lpu-sf-note"><b>Note :</b> Select the class from the below mentioned dropdown.</div>
@@ -2286,7 +2505,8 @@ function openStudentFeedback(){
         </div>
       </div>
     </div>
-  `);
+  `,'', 'student-feedback', skipHistory);
+  if(sfSelectedClass) renderSfSelectedCard(sfSelectedClass);
 }
 function openSfPickerModal(){
   const m=document.getElementById('sfPickerModal');
@@ -2295,33 +2515,23 @@ function openSfPickerModal(){
     m.querySelectorAll('input[name="sfClassOpt"]').forEach(r=>{r.checked=(r.value===sfSelectedClass);});
   }
   m.style.display='flex';
+  pushOverlayState('sfPicker');
 }
-function closeSfPickerModal(){
+function closeSfPickerModal(fromInternal){
   const m=document.getElementById('sfPickerModal');
   if(m)m.style.display='none';
+  if(!fromInternal) popOverlayState('sfPicker');
 }
 function confirmSfPickerModal(){
   const sel=document.querySelector('#sfPickerModal input[name="sfClassOpt"]:checked');
   if(sel){
     sfSelectedClass=sel.value;
-    const lbl=document.getElementById('sfSelectedText');
-    if(lbl)lbl.textContent=sfSelectedClass;
-    const area=document.getElementById('sfFormArea');
-    if(area){
-      area.style.display='block';
-      area.innerHTML=`<div class="lpu-card-box" style="margin:0">
-        <h4>${esc(sfSelectedClass)}</h4>
-        <p style="margin:6px 0 12px">Please rate lecture delivery, clarity, and interaction for this class.</p>
-        <div style="display:flex;gap:8px;margin-bottom:12px" id="sfRateBtns">
-          ${[1,2,3,4,5].map(n=>`<button type="button" onclick="document.querySelectorAll('#sfRateBtns button').forEach((b,idx)=>{b.style.background=idx<${n}?'#FD8073':'#FFFBEF';b.style.color=idx<${n}?'#fff':'#323232'})" style="flex:1;padding:8px 0;border:1px solid #EAE5D9;border-radius:8px;background:#FFFBEF;color:#323232;font-weight:600;cursor:pointer">${n} ★</button>`).join('')}
-        </div>
-        <button type="button" onclick="document.getElementById('sfFormArea').innerHTML='<div class=&quot;lpu-card-box&quot; style=&quot;margin:0&quot;><h4>Feedback Submitted</h4><p>Thank you for submitting feedback for ${esc(sfSelectedClass)}.</p></div>'" style="width:100%;padding:11px;border:none;border-radius:10px;background:linear-gradient(100deg,#FD8073 0%,#FFA77D 50%,#FFD982 100%);color:#fff;font-weight:700;font-size:14px;cursor:pointer">Submit Feedback</button>
-      </div>`;
-    }
+    try{sessionStorage.setItem('sfSelectedClass',sfSelectedClass)}catch(e){}
+    renderSfSelectedCard(sfSelectedClass);
   }
   closeSfPickerModal();
 }
-function openLpuAnnouncements(){
+function openLpuAnnouncements(skipHistory){
   const items=[
     {cat:'Examination',t:'Registration for Re-evaluation of Theory Course End Term Examination (Term 26271)',d:'12/4/2026 4:59 PM'},
     {cat:'Academic',t:'COMIC CHAOS - A Comic Story Creation Challenge to Enhance Students\' Creativity',d:'12/4/2026 4:43 PM'},
@@ -2335,14 +2545,15 @@ function openLpuAnnouncements(){
       <button class="lpu-tab" onclick="filterAnn('Academic',this)">Academic</button>
       <button class="lpu-tab" onclick="filterAnn('Administrative',this)">Administrative</button>
     </div>
-    <div class="lpu-card-list" id="annList">${items.map(i=>`<div class="lpu-card-box" data-cat="${i.cat}"><div class="lpu-card-meta">${i.cat} • ${i.d}</div><h4 style="margin-top:4px">${esc(i.t)}</h4></div>`).join('')}</div>`);
+    <div class="lpu-card-list" id="annList">${items.map(i=>`<div class="lpu-card-box" data-cat="${i.cat}"><div class="lpu-card-meta">${i.cat} • ${i.d}</div><h4 style="margin-top:4px">${esc(i.t)}</h4></div>`).join('')}</div>`,'','announce',skipHistory);
 }
 function filterAnn(cat,btn){
   document.querySelectorAll('#annTabs .lpu-tab').forEach(b=>b.classList.remove('active'));
   if(btn) btn.classList.add('active');
   document.querySelectorAll('#annList .lpu-card-box').forEach(c=>{c.style.display=(cat==='ALL'||c.dataset.cat===cat)?'block':'none'});
 }
-function openLpuEdu(){
+function openLpuEdu(skipHistory){
+  profile=getProfile();
   openLpuSubpage('EDU Revolution',`
     <div style="background:linear-gradient(180deg,#081c36,#0e2d4d);min-height:calc(100dvh - 52px);padding:20px 16px;color:#fff;text-align:center">
       <div style="width:74px;height:74px;border-radius:50%;overflow:hidden;margin:0 auto 10px;border:2px solid #fff"><img src="${profile.photo}" style="width:100%;height:100%;object-fit:cover"></div>
@@ -2352,27 +2563,27 @@ function openLpuEdu(){
       <div style="background:linear-gradient(135deg,#25b4e8,#1273b8);border-radius:12px;padding:18px;margin-bottom:12px"><div style="font-size:20px;font-weight:700">50%</div><div style="font-size:12px">LEARNING inside the classroom</div></div>
       <div style="background:linear-gradient(135deg,#f8b533,#e77a1c);border-radius:12px;padding:18px;margin-bottom:12px"><div style="font-size:20px;font-weight:700">50%</div><div style="font-size:12px">LEARNING outside the classroom</div></div>
       <div style="background:linear-gradient(135deg,#21c970,#128c4b);border-radius:12px;padding:18px"><div style="font-size:20px;font-weight:700">50%</div><div style="font-size:12px">GRADING from real-world outcomes</div></div>
-    </div>`);
+    </div>`,'','edu',skipHistory);
 }
-function openLpuFeeStatement(){
+function openLpuFeeStatement(skipHistory){
   openLpuSubpage('Fee Statement',`
     <div style="padding:12px 14px"><select style="width:100%;padding:10px 12px;border:1px solid var(--lpu-border);background:var(--lpu-white);color:var(--lpu-text);border-radius:10px;font-size:13px"><option>2026-2027</option><option>2025-2026</option><option>2024-2025</option><option>2023-2024</option></select></div>
     <div class="lpu-card-list">
       <div class="lpu-card-box"><h4>Bal: 103000 ON 02-04-2026 <span style="float:right;color:#111">103000 DR</span></h4><p>Residential Charges (RD) — Hostel Allocation</p></div>
       <div class="lpu-card-box"><h4>Bal: 93000 ON 02-04-2026 <span style="float:right;color:#1b7c35">10000 CR</span></h4><p>Fee Credit Receipt — ${esc(profile.id)}</p></div>
       <div class="lpu-card-box"><h4>Bal: 213000 ON 06-04-2026 <span style="float:right;color:#111">120000 DR</span></h4><p>Fee and Other Charges</p></div>
-    </div>`);
+    </div>`,'','fee',skipHistory);
 }
-function openLpuAttendance(){
+function openLpuAttendance(skipHistory){
   openLpuSubpage('Attendance',`
     <div class="lpu-card-list">
       <div class="lpu-card-box"><h4>Overall Attendance: 67%</h4><p>${esc(profile.name)} (${esc(profile.id)})</p></div>
       <div class="lpu-card-box"><h4>INT402 - Modern Web Programming Tools</h4><p>Attended: 18 / 26 classes</p><div class="lpu-card-meta">69.2%</div></div>
       <div class="lpu-card-box"><h4>INT422 - Deep Learning</h4><p>Attended: 16 / 24 classes</p><div class="lpu-card-meta">66.7%</div></div>
       <div class="lpu-card-box"><h4>PSY293 - Psychology of High Performance</h4><p>Attended: 15 / 23 classes</p><div class="lpu-card-meta">65.2%</div></div>
-    </div>`);
+    </div>`,'','attendance',skipHistory);
 }
-function openLpuAssignments(){
+function openLpuAssignments(skipHistory){
   openLpuSubpage('Assignment Marks',`
     <div class="lpu-tabs">
       <button class="lpu-tab active" onclick="document.getElementById('assgnList').style.display='flex';document.getElementById('assgnEmpty').style.display='none';document.querySelectorAll('.lpu-tabs .lpu-tab').forEach(x=>x.classList.remove('active'));this.classList.add('active')">Assignment (9)</button>
@@ -2384,9 +2595,9 @@ function openLpuAssignments(){
       <div class="lpu-card-box"><h4>PSY293: PSYCHOLOGY OF HIGH PERFORMANCE <span class="lpu-tile-badge" style="position:static;float:right">76.7 %</span></h4><p>Assignment • Marks: 23.00/30</p></div>
       <div class="lpu-card-box"><h4>INT422: DEEP LEARNING</h4><p>Project • Reason: Not yet evaluated (Marks: /30)</p></div>
     </div>
-    <div id="assgnEmpty" style="display:none;text-align:center;padding:60px 20px;color:#777;font-size:16px">No Record Found</div>`);
+    <div id="assgnEmpty" style="display:none;text-align:center;padding:60px 20px;color:#777;font-size:16px">No Record Found</div>`,'','assignment',skipHistory);
 }
-function openLpuResults(){
+function openLpuResults(skipHistory){
   const sems=[['I','6.27'],['II','6.19'],['III','5.32'],['IV','7.04'],['V','7.45'],['VI','6.63']];
   openLpuSubpage('Result',`
     <div style="background:var(--lpu-grad-primary);padding:20px;margin:12px;border-radius:14px;text-align:center;color:var(--lpu-text);box-shadow:0 3px 10px rgba(253,125,115,.18)">
@@ -2395,42 +2606,43 @@ function openLpuResults(){
     </div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:0 12px 16px">
       ${sems.map(s=>`<div class="lpu-card-box" style="text-align:center"><h4>Semester : ${s[0]}</h4><div style="width:54px;height:54px;border-radius:50%;border:4px solid var(--lpu-nav-active);display:flex;align-items:center;justify-content:center;margin:8px auto 0;font-weight:700;font-size:14px;color:var(--lpu-text)">${s[1]}</div></div>`).join('')}
-    </div>`);
+    </div>`,'','results',skipHistory);
 }
-function openLpuExams(){
+function openLpuExams(skipHistory){
   openLpuSubpage('Exams Available',`
     <div class="lpu-card-list">
       <div class="lpu-card-box" style="background:var(--lpu-grad-primary)"><h4>INT422 — Theory End Term (Regular)</h4><p style="color:var(--lpu-text)">DEEP LEARNING • Exam Date: 16 Dec 2026 • Room No: 36-305</p><div class="lpu-card-meta" style="color:#6d1e13">Exam Time: 09:30-12:30</div></div>
       <div class="lpu-card-box" style="background:var(--lpu-grad-primary)"><h4>PSY293 — Theory End Term (Regular)</h4><p style="color:var(--lpu-text)">PSYCHOLOGY OF HIGH PERFORMANCE • Exam Date: 18 Dec 2026 • Room No: 55-701A</p><div class="lpu-card-meta" style="color:#6d1e13">Exam Time: 09:30-12:30</div></div>
       <div class="lpu-card-box" style="background:var(--lpu-grad-primary)"><h4>INT402 — Practical End Term (Regular)</h4><p style="color:var(--lpu-text)">MODERN WEB PROGRAMMING • Exam Date: 31 Dec 2026 • Room No: 38-904</p><div class="lpu-card-meta" style="color:#6d1e13">Exam Time: 14:00-16:00</div></div>
-    </div>`);
+    </div>`,'','exams',skipHistory);
 }
-function openLpuPractical(){
+function openLpuPractical(skipHistory){
   openLpuSubpage('Practical Conduct Feedback',`
     <div class="lpu-card-list">
       <div class="lpu-fee-alert">ⓘ Select a course to give feedback</div>
       <div class="lpu-card-box" onclick="openFeedback()"><h4>MODERN WEB PROGRAMMING TOOLS AND TECHNIQUES</h4><p>INT402</p></div>
       <div class="lpu-card-box" onclick="openFeedback()"><h4>DEEP LEARNING</h4><p>INT422</p></div>
-    </div>`);
+    </div>`,'','practical',skipHistory);
 }
-function openLpuLaundry(){
+function openLpuLaundry(skipHistory){
   const items=['Jeans','Pant','Pyjama','Shorts','Shirt','T-Shirt','Kurta','Skirt','Dupatta','Bed sheet','Pillow Cover','Towel'];
   openLpuSubpage('Laundry',`
     <div class="lpu-tabs"><button class="lpu-tab active">LAUNDRY DETAILS</button><button class="lpu-tab" onclick="alert('No pending laundry pickup status.')">STATUS</button></div>
     <div class="lpu-card-list">${items.map(i=>`<div class="lpu-card-box" style="display:flex;justify-content:space-between;align-items:center"><span>${i}</span><input type="number" min="0" max="20" value="0" style="width:56px;padding:5px 6px;border:1px solid var(--lpu-border);background:var(--lpu-white);color:var(--lpu-text);border-radius:8px;text-align:center"></div>`).join('')}
       <button class="lpu-grad-btn" style="width:100%;margin-top:6px" type="button" onclick="alert('Laundry request submitted for ${esc(profile.hostel)}!')">SUBMIT</button>
     </div>`,
-    `<button class="lpu-sub-action" type="button" onclick="openFeedback()">★ Rate Us</button>`);
+    `<button class="lpu-sub-action" type="button" onclick="openFeedback()">★ Rate Us</button>`,'laundry',skipHistory);
 }
-function openLpuTimetable(){
+function openLpuTimetable(skipHistory){
   const days=['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
   openLpuSubpage('TimeTable',`
     <div style="display:flex;gap:8px;overflow-x:auto;padding:12px 14px">${days.map(d=>`<button type="button" onclick="document.getElementById('ttDayLabel').textContent='${d}'" style="border:1px solid var(--lpu-border);background:${d==='Saturday'?'var(--lpu-grad-label)':'var(--lpu-card-bg)'};color:var(--lpu-text);border-radius:16px;padding:6px 14px;font-size:12.5px;font-weight:500;white-space:nowrap;cursor:pointer">${d}</button>`).join('')}</div>
     <h3 id="ttDayLabel" style="text-align:center;font-weight:600;color:var(--lpu-text);margin:6px 0 14px">Saturday</h3>
-    <div class="lpu-card-list"><div class="lpu-card-box" style="max-width:240px;padding:0;overflow:hidden"><div style="background:var(--lpu-grad-primary);color:var(--lpu-text);padding:8px 12px;font-size:12.5px;font-weight:700">05:00-05:50 PM</div><p style="padding:10px 12px;margin:0;color:var(--lpu-text)">Lecture / G:All<br>C:INT402 / R: 27-101A Makeup Class<br>S:K4E2350</p></div></div>`);
+    <div class="lpu-card-list"><div class="lpu-card-box" style="max-width:240px;padding:0;overflow:hidden"><div style="background:var(--lpu-grad-primary);color:var(--lpu-text);padding:8px 12px;font-size:12.5px;font-weight:700">05:00-05:50 PM</div><p style="padding:10px 12px;margin:0;color:var(--lpu-text)">Lecture / G:All<br>C:INT402 / R: 27-101A Makeup Class<br>S:K4E2350</p></div></div>`,'','timetable',skipHistory);
 }
-function openLpuProfile(){
-  closeLpuDrawer();
+function openLpuProfile(skipHistory){
+  closeLpuDrawer(true);
+  profile=getProfile();
   openLpuSubpage('Profile',`
     <div class="lpu-prof-wrap">
       <div class="lpu-prof-hero">
@@ -2446,6 +2658,8 @@ function openLpuProfile(){
           <div class="lpu-prof-row"><strong>Registration Number</strong><span>${esc(profile.id)}</span></div>
           <div class="lpu-prof-row"><strong>Father's Name</strong><span>${esc(profile.father)}</span></div>
           <div class="lpu-prof-row"><strong>Mother's Name</strong><span>${esc(profile.mother)}</span></div>
+          ${profile.address?`<div class="lpu-prof-row"><strong>Residential Address</strong><span>${esc(profile.address)}</span></div>`:''}
+          ${profile.parentAddress?`<div class="lpu-prof-row"><strong>Parent's Address</strong><span>${esc(profile.parentAddress)}</span></div>`:''}
         </div>
       </div>
       <div class="lpu-prof-card">
@@ -2467,9 +2681,9 @@ function openLpuProfile(){
         </div>
       </div>
     </div>
-    <div class="lpu-modal-bg" id="lpuProfQrModal">
+    <div class="lpu-modal-bg" id="lpuProfQrModal" onclick="if(event.target===this)closeProfQrModal()">
       <div class="lpu-qr-sheet">
-        <div class="lpu-qr-sheet-head"><span>QR</span><button class="lpu-info-close" style="font-size:13px" type="button" onclick="document.getElementById('lpuProfQrModal').classList.remove('open')">CLOSE</button></div>
+        <div class="lpu-qr-sheet-head"><span>QR</span><button class="lpu-info-close" style="font-size:13px" type="button" onclick="closeProfQrModal()">CLOSE</button></div>
         <div style="padding:18px;text-align:center">
           <img src="${makeQR()}" alt="QR" onerror="handleQRError(this)" style="width:200px;height:200px;display:block;margin:0 auto 14px">
           <div class="lpu-prof-row" style="text-align:left"><strong>Name:</strong><span>${esc(profile.name)}</span></div>
@@ -2478,7 +2692,114 @@ function openLpuProfile(){
         </div>
       </div>
     </div>`,
-    `<button class="lpu-qr-pill" type="button" onclick="document.getElementById('lpuProfQrModal').classList.add('open')">(QR)</button>`);
+    `<button class="lpu-qr-pill" type="button" onclick="openProfQrModal()">(QR)</button>`,'profile',skipHistory);
+}
+function openProfQrModal(){
+  const m=document.getElementById('lpuProfQrModal');
+  if(m){m.classList.add('open');pushOverlayState('profQr');}
+}
+function closeProfQrModal(fromInternal){
+  const m=document.getElementById('lpuProfQrModal');
+  if(m)m.classList.remove('open');
+  if(!fromInternal) popOverlayState('profQr');
+}
+let lpuAvatarTapCount=0, lpuAvatarTapTimer=null;
+function onLpuDrawerAvatarTap(e){
+  if(e) e.stopPropagation();
+  lpuAvatarTapCount++;
+  if(lpuAvatarTapTimer) clearTimeout(lpuAvatarTapTimer);
+  if(lpuAvatarTapCount>=6){
+    lpuAvatarTapCount=0;
+    lpuAvatarTapTimer=null;
+    openLpuProfileEditor();
+  }else{
+    lpuAvatarTapTimer=setTimeout(()=>{lpuAvatarTapCount=0;},2500);
+  }
+}
+function openLpuProfileEditor(skipHistory){
+  closeLpuDrawer(true);
+  const cur=getProfile();
+  const fp=parseParentContact(cur.father);
+  const mp=parseParentContact(cur.mother);
+  const fName=cur.fatherName!==undefined?cur.fatherName:fp.name;
+  const fPhone=cur.fatherPhone!==undefined?cur.fatherPhone:fp.phone;
+  const mName=cur.motherName!==undefined?cur.motherName:mp.name;
+  const mPhone=cur.motherPhone!==undefined?cur.motherPhone:mp.phone;
+  const hasParentAddr=Object.prototype.hasOwnProperty.call(cur,'parentAddress');
+  openLpuSubpage('Edit Profile',`
+    <div style="padding:14px 14px 26px">
+      <div class="lpu-card-box" style="margin-bottom:14px">
+        <div style="text-align:center;margin-bottom:12px">
+          <div class="lpu-drawer-avatar" style="width:92px;height:92px;margin-bottom:10px;border:2px solid var(--lpu-border)">
+            <img id="lpePhotoPreview" src="${cur.photo||DEFAULT_PHOTO}" alt="Profile Photo" onerror="this.src=DEFAULT_PHOTO">
+          </div>
+          <div style="font-size:15px;font-weight:700;color:var(--lpu-text);margin-bottom:8px">${esc(cur.name)}</div>
+          <button type="button" onclick="document.getElementById('lpePhotoInput').click()" style="display:inline-block;padding:8px 16px;border:0;border-radius:10px;background:var(--lpu-grad-label);color:var(--lpu-text);font-size:13px;font-weight:600;cursor:pointer">Upload Photo</button>
+          <input id="lpePhotoInput" type="file" accept="image/*" style="position:absolute;width:1px;height:1px;opacity:0;overflow:hidden;pointer-events:none">
+        </div>
+        <div class="field"><label for="lpeId">Registration Number / ID</label><input id="lpeId" type="text" value="${esc(cur.id)}"></div>
+        <div class="field"><label for="lpeFatherName">Father's Name</label><input id="lpeFatherName" type="text" value="${esc(fName)}"></div>
+        <div class="field"><label for="lpeFatherPhone">Father's Phone Number</label><input id="lpeFatherPhone" type="tel" value="${esc(fPhone)}"></div>
+        <div class="field"><label for="lpeMotherName">Mother's Name</label><input id="lpeMotherName" type="text" value="${esc(mName)}"></div>
+        <div class="field"><label for="lpeMotherPhone">Mother's Phone Number</label><input id="lpeMotherPhone" type="tel" value="${esc(mPhone)}"></div>
+        <div class="field"><label for="lpeAddress">Student's Residential Address</label><input id="lpeAddress" type="text" value="${esc(cur.address||'')}"></div>
+        ${hasParentAddr?`<div class="field"><label for="lpeParentAddress">Parent's Address</label><input id="lpeParentAddress" type="text" value="${esc(cur.parentAddress||'')}"></div>`:''}
+        <div style="display:flex;gap:10px;margin-top:8px">
+          <button type="button" id="lpeCancelBtn" style="flex:1;height:46px;border:1px solid var(--lpu-border);border-radius:12px;background:var(--lpu-white);color:var(--lpu-text);font-size:14.5px;font-weight:600;cursor:pointer">Cancel</button>
+          <button type="button" id="lpeSaveBtn" class="lpu-grad-btn" style="flex:1.4;height:46px;margin-top:0;font-size:14.5px">Save Changes</button>
+        </div>
+      </div>
+    </div>`,'','lpu-profile-edit',skipHistory);
+  const fileEl=document.getElementById('lpePhotoInput');
+  const prevImg=document.getElementById('lpePhotoPreview');
+  const cancelBtn=document.getElementById('lpeCancelBtn');
+  const saveBtn=document.getElementById('lpeSaveBtn');
+  let nextPhoto=cur.photo||DEFAULT_PHOTO;
+  let lpePhotoTask=null;
+  if(fileEl){
+    fileEl.addEventListener('change',ev=>{
+      const f=ev.target.files&&ev.target.files[0];
+      if(!f)return;
+      if(saveBtn) saveBtn.textContent='Processing Photo...';
+      lpePhotoTask=processProfilePhotoFile(f).then(dataUrl=>{
+        if(dataUrl){
+          nextPhoto=dataUrl;
+          if(prevImg) prevImg.src=dataUrl;
+        }
+      }).finally(()=>{
+        lpePhotoTask=null;
+        if(saveBtn) saveBtn.textContent='Save Changes';
+      });
+    });
+  }
+  if(cancelBtn) cancelBtn.onclick=()=>navigateBack(()=>showLpuHome('dashboard'));
+  if(saveBtn){
+    saveBtn.onclick=async()=>{
+      if(lpePhotoTask) await lpePhotoTask;
+      const latest=getProfile();
+      const fn=document.getElementById('lpeFatherName')?.value??fName;
+      const fpVal=document.getElementById('lpeFatherPhone')?.value??fPhone;
+      const mn=document.getElementById('lpeMotherName')?.value??mName;
+      const mpVal=document.getElementById('lpeMotherPhone')?.value??mPhone;
+      const nextId=(document.getElementById('lpeId')?.value??latest.id).trim()||latest.id;
+      const updated={
+        ...latest,
+        photo:nextPhoto||DEFAULT_PHOTO,
+        id:nextId,
+        fatherName:fn.trim(),
+        fatherPhone:fpVal.trim(),
+        father:formatParentContact(fn,fpVal),
+        motherName:mn.trim(),
+        motherPhone:mpVal.trim(),
+        mother:formatParentContact(mn,mpVal),
+        address:(document.getElementById('lpeAddress')?.value??'').trim()
+      };
+      if(hasParentAddr){
+        updated.parentAddress=(document.getElementById('lpeParentAddress')?.value??'').trim();
+      }
+      if(saveProfile(updated)) navigateBack(()=>showLpuHome('dashboard'));
+    };
+  }
 }
 
 let deferredPrompt=null;
@@ -2561,31 +2882,64 @@ function initInstallBar(){
 
 profile=getProfile();
 if(!profile){
-  showForm();
+  showForm(true);
 }else{
   let activePass=null;
   try{activePass=JSON.parse(sessionStorage.getItem('messPassActive')||'null')}catch(e){}
-  if(activePass || location.hash==='#pass'){
+  const hashRoute=getHashRoute();
+  let savedRoute='';
+  try{savedRoute=sessionStorage.getItem('lpuSplashDone')?(sessionStorage.getItem('lpuCurrentRoute')||''):''}catch(e){}
+  const bootRoute=hashRoute||savedRoute;
+  if(activePass || bootRoute==='pass'){
     if(activePass && activePass.meal) selectedMeal=activePass.meal;
-    showPass();
-  }else if(location.hash==='#coupon'){
-    showCoupon();
-  }else if(sessionStorage.getItem('lpuSplashDone')){
-    showLpuHome('dashboard');
+    showPass(true);
+  }else if(bootRoute){
+    lpuInfoShown=true;
+    try{sessionStorage.setItem('lpuSplashDone','1');sessionStorage.setItem('lpuInfoShown','1')}catch(e){}
+    renderAppRoute(bootRoute,true);
   }else{
     showLpuSplash();
   }
 }
 initInstallBar();
 
-window.addEventListener('popstate',()=>{
-  if(location.hash==='#pass'){
-    if(!document.querySelector('.pass')) showPass();
-  }else if(location.hash==='#coupon'){
-    if(!document.querySelector('.coupon')) showCoupon();
-  }else{
-    if(!document.querySelector('.lpu-shell')) showLpuHome('dashboard');
+function syncOverlaysFromState(targetOverlay){
+  let changed=false;
+  const dr=document.getElementById('lpuDrawer');
+  if(dr&&dr.classList.contains('open')&&targetOverlay!=='drawer'){
+    closeLpuDrawer(true);changed=true;
   }
+  const info=document.getElementById('lpuInfoModal');
+  if(info&&info.classList.contains('open')&&targetOverlay!=='info'){
+    closeLpuInfoModal(true);changed=true;
+  }
+  const sf=document.getElementById('sfPickerModal');
+  if(sf&&sf.style.display==='flex'&&targetOverlay!=='sfPicker'){
+    closeSfPickerModal(true);changed=true;
+  }
+  const qr=document.getElementById('lpuProfQrModal');
+  if(qr&&qr.classList.contains('open')&&targetOverlay!=='profQr'){
+    closeProfQrModal(true);changed=true;
+  }
+  const fb=document.getElementById('feedbackModal');
+  if(fb&&fb.classList.contains('open')&&targetOverlay!=='feedback'){
+    closeFeedback(true);changed=true;
+  }
+  return changed;
+}
+
+window.addEventListener('popstate',e=>{
+  stopCamera();
+  if(acceptedRaf){cancelAnimationFrame(acceptedRaf);acceptedRaf=null}
+  const st=e.state||{};
+  const targetRoute=st.appRoute||getHashRoute()||'dashboard';
+  const targetOverlay=st.overlay||null;
+  if(currentAppRoute===targetRoute){
+    syncOverlaysFromState(targetOverlay);
+    return;
+  }
+  syncOverlaysFromState(null);
+  renderAppRoute(targetRoute,true);
 });
 
 if('serviceWorker' in navigator){

@@ -1,4 +1,4 @@
-const CACHE = "lputouch-v53";
+const CACHE = "lputouch-v54";
 
 const ASSETS = [
     "./",
@@ -60,7 +60,7 @@ self.addEventListener("fetch", event => {
                     caches.open(CACHE).then(cache => cache.put(event.request, clone));
                 }
                 return networkResponse;
-            }).catch(() => {});
+            }).catch(() => { });
 
             return cached || fetchPromise;
         })
