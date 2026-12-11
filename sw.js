@@ -1,4 +1,4 @@
-const CACHE = "lputouch-v59";
+const CACHE = "lputouch-v61";
 
 const ASSETS = [
     "./",

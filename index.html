@@ -27,6 +27,11 @@ button,input{font:inherit}
 .header .x{position:absolute;right:8px;top:50%;transform:translateY(-50%);color:#aaa;font-size:28px;font-weight:300;line-height:1;cursor:pointer;padding:8px 12px;-webkit-tap-highlight-color:transparent}
 .header .back{position:absolute;left:8px;top:50%;transform:translateY(-50%);color:#fff;font-size:24px;font-weight:300;line-height:1;cursor:pointer;padding:8px 12px;-webkit-tap-highlight-color:transparent}
 .header .history{position:absolute;right:14px;top:50%;transform:translateY(-50%);color:#fff;font-size:14.5px;font-weight:400;line-height:1;cursor:pointer;padding:8px 6px;-webkit-tap-highlight-color:transparent}
+.meal-history-page{width:100%;min-height:100dvh;background:#FBFBFB;display:flex;flex-direction:column}
+.meal-history-head{height:52px;min-height:52px;background:#323232;color:#FFFFFF;display:flex;align-items:center;justify-content:center;position:relative;box-shadow:0 2px 5px rgba(0,0,0,.18);z-index:10}
+.meal-history-back{position:absolute;left:8px;top:50%;transform:translateY(-50%);background:transparent;border:0;color:#FFFFFF;padding:8px 10px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.meal-history-title{margin:0;font-size:17.5px;font-weight:400;color:#FFFFFF;letter-spacing:.15px}
+.meal-history-body{flex:1;background:#FBFBFB}
 
 
 /* Profile setup */
@@ -844,7 +849,7 @@ button,input{font:inherit}
 .lpu-drawer-bg.open{display:block}
 .lpu-drawer{position:fixed;top:0;bottom:0;left:max(0px,calc(50% - 215px));width:300px;max-width:84vw;background:#FFFFFF;z-index:85;transform:translateX(-120%);visibility:hidden;pointer-events:none;transition:transform .22s ease,visibility .22s ease;display:flex;flex-direction:column;box-shadow:4px 0 20px rgba(0,0,0,.22)}
 .lpu-drawer.open{transform:translateX(0);visibility:visible;pointer-events:auto}
-@keyframes lpuSpin{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
+@keyframes lpuShimmer{0%{background-position:200% 0}100%{background-position:-200% 0}}
 .lpu-drawer-head{background:linear-gradient(90deg, #FE7972 0%, #FDAA76 50%, #FFDC7A 100%);padding:20px 14px 16px;color:#303030;text-align:center}
 .lpu-drawer-avatar{width:78px;height:78px;border-radius:50%;overflow:hidden;margin:0 auto 10px;box-shadow:0 2px 8px rgba(0,0,0,.18);background:#FFFBEF}
 .lpu-drawer-avatar.clickable{cursor:pointer;-webkit-tap-highlight-color:transparent}
@@ -905,10 +910,18 @@ button,input{font:inherit}
 .lpu-rms-row{display:flex;align-items:flex-start;gap:10px;margin-bottom:12px;font-size:12.5px;line-height:1.4;color:var(--lpu-text)}
 .lpu-rms-row input{accent-color:var(--lpu-nav-active);width:17px;height:17px;margin-top:2px;flex-shrink:0}
 .lpu-grad-btn{display:block;margin:14px auto 4px;border:0;border-radius:10px;padding:10px 24px;font-size:13.5px;font-weight:700;color:var(--lpu-text);background:var(--lpu-grad-primary);box-shadow:0 2px 8px rgba(253,125,115,.22);cursor:pointer}
-.lpu-prof-loading{min-height:calc(100dvh - 52px);background:var(--lpu-main-bg);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px 16px;text-align:center}
-.lpu-prof-loading-card{background:var(--lpu-card-bg);border:1px solid var(--lpu-border);border-radius:16px;padding:28px 32px;box-shadow:0 4px 16px rgba(50,50,50,.08);display:flex;flex-direction:column;align-items:center;gap:14px;min-width:210px}
-.lpu-prof-spinner{width:44px;height:44px;border-radius:50%;border:4px solid var(--lpu-border);border-top-color:var(--lpu-coral);border-right-color:var(--lpu-peach);animation:lpuSpin .8s linear infinite}
-.lpu-prof-loading-text{font-size:14.5px;font-weight:500;color:var(--lpu-text)}
+.lpu-skel-wrap{min-height:calc(100dvh - 52px);background:#FFFFFF;padding:10px 12px 24px}
+.lpu-skel-hero{background:var(--lpu-grad-primary);border:1px solid rgba(220,120,90,.28);border-radius:6px;padding:18px 16px 14px;margin-bottom:8px;text-align:center}
+.lpu-skel-hero-el{background:linear-gradient(90deg,rgba(120,120,120,.22) 0%,rgba(255,255,255,.28) 50%,rgba(120,120,120,.22) 100%);background-size:200% 100%;animation:lpuShimmer 1.3s ease-in-out infinite}
+.lpu-skel-avatar{width:92px;height:92px;margin:0 auto 14px}
+.lpu-skel-hero-bar{width:146px;height:13px;margin:8px auto 0}
+.lpu-skel-card{background:#FFFFFF;border:1px solid #EFEFEF;margin-bottom:8px;overflow:hidden}
+.lpu-skel-head{height:40px;background:#2D2D2D;display:flex;align-items:center;justify-content:center;padding:0 16px}
+.lpu-skel-head-bar{width:38%;height:14px;background:linear-gradient(90deg,#252525 0%,#353535 50%,#252525 100%);background-size:200% 100%;animation:lpuShimmer 1.3s ease-in-out infinite}
+.lpu-skel-body{padding:22px 18px;display:flex;flex-direction:column;gap:22px;background:#FFFFFF}
+.lpu-skel-line{height:11px;background:linear-gradient(90deg,#EAEAEA 0%,#F5F5F5 45%,#DCDCDC 55%,#EAEAEA 100%);background-size:200% 100%;animation:lpuShimmer 1.3s ease-in-out infinite}
+.lpu-skel-line.short{width:56%}
+.lpu-skel-line.long{width:95%;margin-top:10px}
 .lpu-prof-wrap{background:var(--lpu-main-bg);min-height:calc(100dvh - 52px);padding:12px 12px 24px}
 .lpu-prof-hero{background:var(--lpu-grad-primary);padding:20px 16px;text-align:center;color:var(--lpu-text);border-radius:14px;margin-bottom:14px;box-shadow:0 3px 10px rgba(253,125,115,.18)}
 .lpu-prof-card{background:var(--lpu-card-bg);border:1px solid var(--lpu-border);border-radius:12px;overflow:hidden;margin-bottom:14px;box-shadow:0 2px 6px rgba(50,50,50,.05)}
@@ -1286,13 +1299,27 @@ function attachFeedbackHandlers(){
     closeFeedback();
   };
 }
+function showMealHistory(skipHistory){
+ clearPassRuntime();
+ hideInstallBar();
+ setAppRoute('meal-history',{skipHistory:!!skipHistory});
+ app.innerHTML=`<div class="meal-history-page">
+   <header class="meal-history-head">
+     <button class="meal-history-back" id="mealHistoryBackBtn" type="button" onclick="navigateBack(()=>showCoupon())" aria-label="Back">
+       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7" stroke="#FFFFFF" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg>
+     </button>
+     <h1 class="meal-history-title">Meal History</h1>
+   </header>
+   <main class="meal-history-body" aria-label="Meal History"></main>
+ </div>`;
+}
  async function showCoupon(skipHistory){
  clearPassRuntime();
  try{sessionStorage.removeItem('messPassActive');sessionStorage.removeItem('messPassVerificationCode');sessionStorage.removeItem('messPassScanMeta')}catch(e){}
  setAppRoute('coupon',{skipHistory:!!skipHistory});
  profile=getProfile();if(!profile){showForm();return}
  const couponAccent=getMessAccentColor();
- app.innerHTML=`<div class="coupon" style="--mess-accent:${esc(couponAccent)}" data-accent="${esc(couponAccent)}"><div class="header"><span class="back" onclick="navigateBack(()=>showLpuHome('dashboard'))">←</span>Mess Coupon<span class="history">Meal History</span></div><div class="coupon-shell">
+ app.innerHTML=`<div class="coupon" style="--mess-accent:${esc(couponAccent)}" data-accent="${esc(couponAccent)}"><div class="header"><span class="back" onclick="navigateBack(()=>showLpuHome('dashboard'))">←</span>Mess Coupon<span class="history" id="mealHistoryBtn" onclick="showMealHistory()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();showMealHistory()}" role="button" tabindex="0">Meal History</span></div><div class="coupon-shell">
  <div class="coupon-card" id="profilePhotoAccess"><div class="coupon-photo"><img src="${profile.photo}" alt="Profile"></div><div class="nameid">${esc(profile.name)} ${esc(profile.id)}</div><div class="detail"><strong>Father's Name</strong>${esc(profile.father)}</div><div class="detail"><strong>Mother's Name</strong>${esc(profile.mother)}</div><div class="detail"><strong>Program Name</strong>${esc(profile.program)}</div><div class="detail"><strong>Hostel</strong>${esc(profile.hostel)}</div></div>
  <div class="instruction">Tap on the meal name to scan<br>and avail food.</div><button class="rate" id="rateUsBtn" type="button"><span class="rate-star">★</span> RATE US</button>
  <div class="meal-grid"><button class="meal" data-meal="Breakfast">BreakFast <span>→</span></button><button class="meal" data-meal="Lunch">Lunch <span>→</span></button><button class="meal" data-meal="Dinner">Dinner <span>→</span></button></div>
@@ -2303,6 +2330,7 @@ function renderAppRoute(route,skipHistory){
   const r=String(route||'dashboard').replace(/^#/,'').trim()||'dashboard';
   if(r==='pass'){showPass(!!skipHistory);return}
   if(r==='coupon'||r==='scanner'){showCoupon(!!skipHistory);return}
+  if(r==='meal-history'){showMealHistory(!!skipHistory);return}
   if(r==='edit-profile'){showForm(!!skipHistory);return}
   if(r.startsWith('item/')){
     let itemName='Menu';
@@ -2700,14 +2728,20 @@ function openLpuProfileWithLoader(){
   cancelLpuProfileLoader();
   const seq=lpuProfileLoadSeq;
   closeLpuDrawer(true);
+  const skelRows=count=>Array.from({length:count},()=>`<div class="lpu-skel-pair"><div class="lpu-skel-line short"></div><div class="lpu-skel-line long"></div></div>`).join('');
+  const skelSection=(label,rows)=>`<div class="lpu-skel-card" data-skel-section="${esc(label)}"><div class="lpu-skel-head" aria-label="${esc(label)}"><div class="lpu-skel-head-bar"></div></div><div class="lpu-skel-body">${skelRows(rows)}</div></div>`;
   openLpuSubpage('Profile',`
-    <div class="lpu-prof-loading" id="lpuProfileLoader" role="status" aria-live="polite" aria-busy="true">
-      <div class="lpu-prof-loading-card">
-        <div class="lpu-prof-spinner" aria-hidden="true"></div>
-        <div class="lpu-prof-loading-text">Loading Profile...</div>
+    <div class="lpu-skel-wrap" id="lpuProfileLoader" role="status" aria-live="polite" aria-busy="true" aria-label="Loading profile details">
+      <div class="lpu-skel-hero">
+        <div class="lpu-skel-hero-el lpu-skel-avatar"></div>
+        <div class="lpu-skel-hero-el lpu-skel-hero-bar"></div>
+        <div class="lpu-skel-hero-el lpu-skel-hero-bar"></div>
       </div>
+      ${skelSection('Basic Details',5)}
+      ${skelSection('Academic Details',5)}
+      ${skelSection('Hostel Details',3)}
     </div>`,
-    `<button class="lpu-qr-pill" type="button" disabled style="opacity:.6">(QR)</button>`,'profile',false);
+    `<button class="lpu-qr-pill" type="button" disabled>(QR)</button>`,'profile',false);
   const minDelay=new Promise(resolve=>{
     lpuProfileLoadTimer=setTimeout(()=>{
       lpuProfileLoadTimer=null;
