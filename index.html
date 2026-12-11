@@ -77,7 +77,6 @@ button,input{font:inherit}
     overflow:hidden;
     margin:0 auto 10px;
     background:#e0e0e0;
-    border:2.5px solid var(--mess-accent, transparent);
 }
 .coupon-photo img{
     width:100%;
@@ -845,7 +844,7 @@ button,input{font:inherit}
 .lpu-drawer-foot{border-top:0;padding:10px 12px 14px;background:#FFFFFF;text-align:center}
 .lpu-logout-btn{width:100%;border:0;background:linear-gradient(90deg, #FE7972 0%, #FDAA76 50%, #FFDC7A 100%);border-radius:22px;padding:10px 16px;font-size:14.5px;font-weight:600;color:#303030;letter-spacing:.6px;display:inline-flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;box-shadow:0 3px 8px rgba(50,50,50,.14)}
 /* Sub-pages & modals */
-.lpu-sub-head{height:52px;min-height:52px;background:#262626;color:var(--lpu-white);display:flex;align-items:center;justify-content:space-between;padding:0 12px;position:sticky;top:0;z-index:25}
+.lpu-sub-head{height:52px;min-height:52px;background:#252525;color:var(--lpu-white);display:flex;align-items:center;justify-content:space-between;padding:0 12px;position:sticky;top:0;z-index:25}
 .lpu-sub-back{background:transparent;border:0;color:var(--lpu-white);font-size:22px;cursor:pointer;padding:6px 8px}
 .lpu-sub-title{font-size:17px;font-weight:500;margin:0;flex:1;text-align:center}
 .lpu-sub-action{background:transparent;border:0;color:var(--lpu-white);font-size:13px;font-weight:600;cursor:pointer;padding:6px;min-width:34px;text-align:right}
@@ -890,7 +889,7 @@ button,input{font:inherit}
 .lpu-prof-wrap{background:var(--lpu-main-bg);min-height:calc(100dvh - 52px);padding:12px 12px 24px}
 .lpu-prof-hero{background:var(--lpu-grad-primary);padding:20px 16px;text-align:center;color:var(--lpu-text);border-radius:14px;margin-bottom:14px;box-shadow:0 3px 10px rgba(253,125,115,.18)}
 .lpu-prof-card{background:var(--lpu-card-bg);border:1px solid var(--lpu-border);border-radius:12px;overflow:hidden;margin-bottom:14px;box-shadow:0 2px 6px rgba(50,50,50,.05)}
-.lpu-prof-sec-title{background:#323232;color:var(--lpu-white);text-align:center;font-size:15px;font-weight:500;padding:9px 12px}
+.lpu-prof-sec-title{background:#252525;color:var(--lpu-white);text-align:center;font-size:15px;font-weight:500;padding:9px 12px}
 .lpu-prof-block{padding:14px 16px;background:var(--lpu-card-bg)}
 .lpu-prof-row{margin-bottom:13px;font-size:14px;line-height:1.38}
 .lpu-prof-row:last-child{margin-bottom:0}
@@ -990,14 +989,6 @@ function getMessAccentColor(){
   try{fromKey=normalizeAccentColor(localStorage.getItem('messPassColor'))}catch(e){}
   const chosen=fromProfile||fromKey||DEFAULT_MESS_ACCENT;
   document.documentElement.style.setProperty('--mess-accent',chosen);
-  return chosen;
-}
-function setMessAccentColor(color){
-  const chosen=normalizeAccentColor(color)||DEFAULT_MESS_ACCENT;
-  document.documentElement.style.setProperty('--mess-accent',chosen);
-  try{localStorage.setItem('messPassColor',chosen)}catch(e){}
-  const cur=getProfile();
-  if(cur&&cur.accent!==chosen) saveProfile({...cur,accent:chosen});
   return chosen;
 }
 function processProfilePhotoFile(file){
@@ -1282,11 +1273,11 @@ function attachFeedbackHandlers(){
   profileCard.onclick = () => {
    profileTapCount++;
    if (profileTapTimer) clearTimeout(profileTapTimer);
-   if (profileTapCount >= 5) {
+   if (profileTapCount >= 7) {
     profileTapCount = 0;
     showForm();
    } else {
-    profileTapTimer = setTimeout(() => { profileTapCount = 0; }, 2200);
+    profileTapTimer = setTimeout(() => { profileTapCount = 0; }, 1600);
    }
   };
  }
@@ -2012,40 +2003,8 @@ ${getFeedbackModalMarkup()}
 
  const brownBox=document.querySelector(".brown-box");
  if(brownBox){
-   let tapCount=0;
-   let tapTimer=null;
    const savedColor=getMessAccentColor();
    if(savedColor) brownBox.style.backgroundColor=savedColor;
-
-   function openColorPicker(){
-     const current=getMessAccentColor();
-     const input=window.prompt("Enter HTML color code:\n\nExample: #FF0000",current);
-     if(input===null) return;
-     const normalized=normalizeAccentColor(input);
-     if(!normalized) return;
-     const applied=setMessAccentColor(normalized);
-     brownBox.style.backgroundColor=applied;
-   }
-
-   function registerTap(){
-     tapCount++;
-     clearTimeout(tapTimer);
-     tapTimer=setTimeout(function(){tapCount=0;},800);
-     if(tapCount===3){
-       tapCount=0;
-       clearTimeout(tapTimer);
-       openColorPicker();
-     }
-   }
-
-   brownBox.addEventListener("touchend",function(event){
-     event.preventDefault();
-     registerTap();
-   },{passive:false});
-
-   brownBox.addEventListener("click",function(){
-     registerTap();
-   });
  }
 }
 /* ===== LPU Touch Interface (Reference Video) ===== */
@@ -2426,8 +2385,8 @@ function showLpuHome(tab,skipHistory){
     </nav>
     <div class="lpu-drawer-bg" id="lpuDrawerBg" onclick="closeLpuDrawer()"></div>
     <aside class="lpu-drawer" id="lpuDrawer">
-      <div class="lpu-drawer-head" onclick="openLpuProfile()">
-        <div class="lpu-drawer-avatar" id="lpuDrawerAvatar" onclick="onLpuDrawerAvatarTap(event)"><img src="${profile.photo}" alt="Profile"></div>
+      <div class="lpu-drawer-head" onclick="openLpuProfile()" role="button" tabindex="0">
+        <div class="lpu-drawer-avatar" id="lpuDrawerAvatar"><img src="${profile.photo}" alt="Profile"></div>
         <div class="lpu-drawer-name">${esc(profile.name)}</div>
         <div class="lpu-drawer-id">${esc(profile.id)}</div>
         <div class="lpu-drawer-prog">${esc(profile.program)}</div>
@@ -2691,41 +2650,48 @@ function openLpuTimetable(skipHistory){
 function openLpuProfile(skipHistory){
   closeLpuDrawer(true);
   profile=getProfile();
+  const progStr=cleanProfileField(profile.program);
+  const yearMatch=progStr.match(/\((\d{4})\)/);
+  const batchYear=cleanProfileField(profile.batch,yearMatch?yearMatch[1]:'2022');
+  const admSession=cleanProfileField(profile.admissionSession,batchYear+'-1');
+  const sectionCode=cleanProfileField(profile.section,batchYear==='2023'?'K2P23PE':'K2P22PE');
+  const tpcInfo=cleanProfileField(profile.tpc,'20339::Dr. Usha Mittal (01824520140)');
+  const wardenInfo=cleanProfileField(profile.warden,'34878::Sunil Sain (9888598087)');
   openLpuSubpage('Profile',`
     <div class="lpu-prof-wrap">
       <div class="lpu-prof-hero">
-        <div class="lpu-drawer-avatar" style="width:76px;height:76px"><img src="${profile.photo}" alt="Profile"></div>
-        <div style="font-size:16.5px;font-weight:700">${esc(profile.name)}</div>
-        <div style="font-size:15px;font-weight:500;margin:2px 0">${esc(profile.id)}</div>
-        <div style="font-size:13px">${esc(profile.program)}</div>
+        <div class="lpu-drawer-avatar" id="lpuProfileAvatar" onclick="onLpuProfileAvatarTap()" style="width:78px;height:78px"><img src="${profile.photo}" alt="Profile"></div>
+        <div style="font-size:17px;font-weight:700">${esc(cleanProfileField(profile.name))}</div>
+        <div style="font-size:15px;font-weight:500;margin:2px 0">${esc(cleanProfileField(profile.id))}</div>
+        <div style="font-size:13px">${esc(progStr)}</div>
       </div>
       <div class="lpu-prof-card">
         <div class="lpu-prof-sec-title">Basic</div>
         <div class="lpu-prof-block">
-          <div class="lpu-prof-row"><strong>Student Name</strong><span>${esc(profile.name)}</span></div>
-          <div class="lpu-prof-row"><strong>Registration Number</strong><span>${esc(profile.id)}</span></div>
-          <div class="lpu-prof-row"><strong>Father's Name</strong><span>${esc(profile.father)}</span></div>
-          <div class="lpu-prof-row"><strong>Mother's Name</strong><span>${esc(profile.mother)}</span></div>
-          ${profile.address?`<div class="lpu-prof-row"><strong>Residential Address</strong><span>${esc(profile.address)}</span></div>`:''}
+          <div class="lpu-prof-row"><strong>Student Name</strong><span>${esc(cleanProfileField(profile.name))}</span></div>
+          <div class="lpu-prof-row"><strong>Registration Number</strong><span>${esc(cleanProfileField(profile.id))}</span></div>
+          <div class="lpu-prof-row"><strong>Father's Name</strong><span>${esc(cleanProfileField(profile.father))}</span></div>
+          <div class="lpu-prof-row"><strong>Mother's Name</strong><span>${esc(cleanProfileField(profile.mother))}</span></div>
+          <div class="lpu-prof-row"><strong>Residential Address</strong><span>${esc(cleanProfileField(profile.address,'Not provided'))}</span></div>
           ${profile.parentAddress?`<div class="lpu-prof-row"><strong>Parent's Address</strong><span>${esc(profile.parentAddress)}</span></div>`:''}
         </div>
       </div>
       <div class="lpu-prof-card">
         <div class="lpu-prof-sec-title">Academic Details</div>
         <div class="lpu-prof-block">
-          <div class="lpu-prof-row"><strong>Program</strong><span>P132:B.Tech. (Computer Science and Engineering) (2023)</span></div>
-          <div class="lpu-prof-row"><strong>Admission Session</strong><span>2023-1</span></div>
-          <div class="lpu-prof-row"><strong>Batch</strong><span>2023</span></div>
-          <div class="lpu-prof-row"><strong>Section</strong><span>K2P23PE</span></div>
-          <div class="lpu-prof-row"><strong>TPC</strong><span>20339::Dr. Usha Mittal (01824520140)</span></div>
+          <div class="lpu-prof-row"><strong>Program</strong><span>${esc(progStr)}</span></div>
+          <div class="lpu-prof-row"><strong>Admission Session</strong><span>${esc(admSession)}</span></div>
+          <div class="lpu-prof-row"><strong>Batch</strong><span>${esc(batchYear)}</span></div>
+          <div class="lpu-prof-row"><strong>Section</strong><span>${esc(sectionCode)}</span></div>
+          <div class="lpu-prof-row"><strong>TPC</strong><span>${esc(tpcInfo)}</span></div>
         </div>
       </div>
       <div class="lpu-prof-card">
         <div class="lpu-prof-sec-title">Hostel Details</div>
         <div class="lpu-prof-block">
-          <div class="lpu-prof-row"><strong>Hostel</strong><span>Boys Hostel-04- A210-Bed C (Standard Air Conditioned 4 Seater)</span></div>
-          <div class="lpu-prof-row"><strong>Warden</strong><span>34878::Sunil Sain (9888598087)</span></div>
-          <div class="lpu-prof-row"><strong>Allocated Mess</strong><span>BH4M10 : Mess BH-4</span></div>
+          <div class="lpu-prof-row"><strong>Hostel</strong><span>${esc(cleanProfileField(profile.hostel))}</span></div>
+          <div class="lpu-prof-row"><strong>Warden</strong><span>${esc(wardenInfo)}</span></div>
+          <div class="lpu-prof-row"><strong>Allocated Mess</strong><span>${esc(cleanProfileField(profile.mess))}</span></div>
         </div>
       </div>
     </div>
@@ -2752,8 +2718,7 @@ function closeProfQrModal(fromInternal){
   if(!fromInternal) popOverlayState('profQr');
 }
 let lpuAvatarTapCount=0, lpuAvatarTapTimer=null;
-function onLpuDrawerAvatarTap(e){
-  if(e) e.stopPropagation();
+function onLpuProfileAvatarTap(){
   lpuAvatarTapCount++;
   if(lpuAvatarTapTimer) clearTimeout(lpuAvatarTapTimer);
   if(lpuAvatarTapCount>=6){
