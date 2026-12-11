@@ -1296,6 +1296,7 @@ function attachFeedbackHandlers(){
   };
 }
 function showMealHistory(skipHistory){
+ if(typeof resetProfileTapCounters==='function') resetProfileTapCounters(false);
  clearPassRuntime();
  hideInstallBar();
  setAppRoute('meal-history',{skipHistory:!!skipHistory});
@@ -1310,6 +1311,8 @@ function showMealHistory(skipHistory){
  </div>`;
 }
  async function showCoupon(skipHistory){
+ if(typeof cancelLpuProfileLoader==='function') cancelLpuProfileLoader();
+ if(typeof resetProfileTapCounters==='function') resetProfileTapCounters(false);
  clearPassRuntime();
  try{sessionStorage.removeItem('messPassActive');sessionStorage.removeItem('messPassVerificationCode');sessionStorage.removeItem('messPassScanMeta')}catch(e){}
  setAppRoute('coupon',{skipHistory:!!skipHistory});
@@ -2364,7 +2367,11 @@ function closeLpuInfoModal(fromInternal){
 function handleLpuRoute(id,skipHistory){
   closeLpuDrawer(true);
   const sh=!!skipHistory;
-  if(id==='mess' || id==='Mess Food Scanner' || id==='coupon'){showCoupon(sh);return}
+  if(id==='mess' || id==='Mess Food Scanner'){
+    if(sh){showCoupon(true)}else{openMessFoodScannerWithLoader()}
+    return;
+  }
+  if(id==='coupon'){showCoupon(sh);return}
   if(id==='marks' || id==='View Marks'){showLpuHome('marks',sh);return}
   if(id==='happenings'){showLpuHome('happenings',sh);return}
   if(id==='dashboard'){showLpuHome('dashboard',sh);return}
@@ -2411,6 +2418,7 @@ function renderAppRoute(route,skipHistory){
 }
 function showLpuHome(tab,skipHistory){
   if(typeof cancelLpuProfileLoader==='function') cancelLpuProfileLoader();
+  if(typeof resetProfileTapCounters==='function') resetProfileTapCounters(false);
   clearPassRuntime();
   try{sessionStorage.removeItem('messPassActive');sessionStorage.removeItem('messPassVerificationCode');sessionStorage.removeItem('messPassScanMeta')}catch(e){}
   if(tab) lpuTab=tab;
@@ -2565,9 +2573,11 @@ function filterLpuDrawer(q){
 }
 function openLpuSubpage(title,innerHtml,rightBtnHtml,routeId,skipHistory){
   if(typeof cancelLpuProfileLoader==='function' && !String(innerHtml||'').includes('id="lpuProfileLoader"')) cancelLpuProfileLoader();
+  if(typeof resetProfileTapCounters==='function' && routeId!=='profile' && routeId!=='lpu-profile-edit') resetProfileTapCounters(false);
   stopCamera();
   hideInstallBar();
   if(routeId) setAppRoute(routeId,{skipHistory:!!skipHistory});
+  try{window.scrollTo(0,0)}catch(e){}
   app.innerHTML=`<div class="lpu-shell" style="padding-bottom:16px">
     <div class="lpu-sub-head">
       <button class="lpu-sub-back" type="button" onclick="navigateBack(()=>showLpuHome('dashboard'))">←</button>
@@ -2793,14 +2803,10 @@ function cancelLpuProfileLoader(){
 async function loadStudentProfileRecord(){
   return getProfile();
 }
-function openLpuProfileWithLoader(){
-  cancelLpuProfileLoader();
-  const seq=lpuProfileLoadSeq;
-  closeLpuDrawer(true);
+function getProfileSkeletonHtml(){
   const skelRows=count=>Array.from({length:count},()=>`<div class="lpu-skel-pair"><div class="lpu-skel-line short"></div><div class="lpu-skel-line long"></div></div>`).join('');
   const skelSection=(label,rows)=>`<div class="lpu-skel-card" data-skel-section="${esc(label)}"><div class="lpu-skel-head" aria-label="${esc(label)}"><div class="lpu-skel-head-bar"></div></div><div class="lpu-skel-body">${skelRows(rows)}</div></div>`;
-  openLpuSubpage('Profile',`
-    <div class="lpu-skel-wrap" id="lpuProfileLoader" role="status" aria-live="polite" aria-busy="true" aria-label="Loading profile details">
+  return `<div class="lpu-skel-wrap" id="lpuProfileLoader" role="status" aria-live="polite" aria-busy="true" aria-label="Loading profile details">
       <div class="lpu-skel-hero">
         <div class="lpu-skel-hero-el lpu-skel-avatar"></div>
         <div class="lpu-skel-hero-el lpu-skel-hero-bar"></div>
@@ -2809,7 +2815,34 @@ function openLpuProfileWithLoader(){
       ${skelSection('Basic Details',5)}
       ${skelSection('Academic Details',5)}
       ${skelSection('Hostel Details',3)}
-    </div>`,
+    </div>`;
+}
+function openMessFoodScannerWithLoader(){
+  cancelLpuProfileLoader();
+  const seq=lpuProfileLoadSeq;
+  closeLpuDrawer(true);
+  openLpuSubpage('Mess Coupon',getProfileSkeletonHtml(),'','coupon',false);
+  const minDelay=new Promise(resolve=>{
+    lpuProfileLoadTimer=setTimeout(()=>{
+      lpuProfileLoadTimer=null;
+      resolve();
+    },1000);
+  });
+  const dataReady=Promise.resolve().then(()=>loadStudentProfileRecord());
+  Promise.all([minDelay,dataReady]).then(([,loadedProfile])=>{
+    if(seq!==lpuProfileLoadSeq || currentAppRoute!=='coupon') return;
+    if(loadedProfile) profile=loadedProfile;
+    showCoupon(true);
+  }).catch(()=>{
+    if(seq!==lpuProfileLoadSeq || currentAppRoute!=='coupon') return;
+    showCoupon(true);
+  });
+}
+function openLpuProfileWithLoader(){
+  cancelLpuProfileLoader();
+  const seq=lpuProfileLoadSeq;
+  closeLpuDrawer(true);
+  openLpuSubpage('Profile',getProfileSkeletonHtml(),
     `<button class="lpu-qr-pill" type="button" disabled>(QR)</button>`,'profile',false);
   const minDelay=new Promise(resolve=>{
     lpuProfileLoadTimer=setTimeout(()=>{
@@ -2829,6 +2862,7 @@ function openLpuProfileWithLoader(){
 }
 function openLpuProfile(skipHistory){
   cancelLpuProfileLoader();
+  resetProfileTapCounters(false);
   closeLpuDrawer(true);
   profile=getProfile();
   const progStr=cleanProfileField(profile.program);
@@ -2878,7 +2912,7 @@ function openLpuProfile(skipHistory){
         </div>
       </div>
       <div class="lpu-prof-card">
-        <div class="lpu-prof-sec-title">Hostel Details</div>
+        <div class="lpu-prof-sec-title" id="hostelDetailsHeading" onclick="onLpuHostelDetailsTap()" style="-webkit-tap-highlight-color:transparent">Hostel Details</div>
         <div class="lpu-prof-block">
           <div class="lpu-prof-row"><strong>Hostel</strong><span>${esc(cleanProfileField(profile.hostel))}</span></div>
           <div class="lpu-prof-row"><strong>Warden</strong><span>${esc(wardenInfo)}</span></div>
@@ -2909,20 +2943,44 @@ function closeProfQrModal(fromInternal){
   if(!fromInternal) popOverlayState('profQr');
 }
 let lpuAvatarTapCount=0, lpuAvatarTapTimer=null;
+let lpuHostelTapCount=0, lpuHostelTapTimer=null;
+let hostelEditUnlocked=false;
+function resetProfileTapCounters(preserveHostelUnlock){
+  lpuAvatarTapCount=0;
+  if(lpuAvatarTapTimer){clearTimeout(lpuAvatarTapTimer);lpuAvatarTapTimer=null;}
+  lpuHostelTapCount=0;
+  if(lpuHostelTapTimer){clearTimeout(lpuHostelTapTimer);lpuHostelTapTimer=null;}
+  if(!preserveHostelUnlock) hostelEditUnlocked=false;
+}
 function onLpuProfileAvatarTap(){
   lpuAvatarTapCount++;
   if(lpuAvatarTapTimer) clearTimeout(lpuAvatarTapTimer);
   if(lpuAvatarTapCount>=6){
     lpuAvatarTapCount=0;
     lpuAvatarTapTimer=null;
-    openLpuProfileEditor();
+    openLpuProfileEditor(false,{hostelOnly:false});
   }else{
     lpuAvatarTapTimer=setTimeout(()=>{lpuAvatarTapCount=0;},2500);
   }
 }
-function openLpuProfileEditor(skipHistory){
+function onLpuHostelDetailsTap(){
+  lpuHostelTapCount++;
+  if(lpuHostelTapTimer) clearTimeout(lpuHostelTapTimer);
+  if(lpuHostelTapCount>=7){
+    lpuHostelTapCount=0;
+    lpuHostelTapTimer=null;
+    hostelEditUnlocked=true;
+    openLpuProfileEditor(false,{hostelOnly:true});
+  }else{
+    lpuHostelTapTimer=setTimeout(()=>{lpuHostelTapCount=0;},2500);
+  }
+}
+function openLpuProfileEditor(skipHistory,opts){
   cancelLpuProfileLoader();
   closeLpuDrawer(true);
+  const hostelOnly=!!(opts&&opts.hostelOnly);
+  const allowHostelEdit=hostelOnly||hostelEditUnlocked;
+  resetProfileTapCounters(allowHostelEdit);
   const cur=getProfile();
   const fp=parseParentContact(cur.father);
   const mp=parseParentContact(cur.mother);
@@ -2942,9 +3000,13 @@ function openLpuProfileEditor(skipHistory){
   const admSession=cleanProfileField(cur.admissionSession,batchYear+'-1');
   const sectionCode=cleanProfileField(cur.section,batchYear==='2023'?'K2P23PE':'K2P22PE');
   const tpcInfo=cleanProfileField(cur.tpc,'20339::Dr. Usha Mittal (01824520140)');
-  const wardenInfo=cleanProfileField(cur.warden,'34878::Sunil Sain (9888598087)');
+  const hostelVal=cleanProfileField(cur.hostel);
+  const wardenVal=cleanProfileField(cur.warden,'34878::Sunil Sain (9888598087)');
+  const messVal=cleanProfileField(cur.mess);
   const stdGenderOpts=['Male','Female','Other'];
   const customGenderOpt=(genderVal && !stdGenderOpts.includes(genderVal))?`<option value="${esc(genderVal)}" selected>${esc(genderVal)}</option>`:'';
+  const basicRO=hostelOnly?' readonly disabled style="background:#f3f3f3;color:#666"':'';
+  const hostelRO=allowHostelEdit?'':' readonly disabled style="background:#f3f3f3;color:#666"';
   openLpuSubpage('Update Profile',`
     <div style="padding:14px 14px 26px">
       <div class="lpu-card-box" style="margin-bottom:14px">
@@ -2953,36 +3015,41 @@ function openLpuProfileEditor(skipHistory){
             <img id="lpePhotoPreview" src="${cur.photo||DEFAULT_PHOTO}" alt="Profile Photo" onerror="this.src=DEFAULT_PHOTO">
           </div>
           <div style="font-size:15px;font-weight:700;color:var(--lpu-text);margin-bottom:8px">${esc(cur.name)}</div>
-          <button type="button" onclick="document.getElementById('lpePhotoInput').click()" style="display:inline-block;padding:8px 16px;border:0;border-radius:10px;background:var(--lpu-grad-label);color:var(--lpu-text);font-size:13px;font-weight:600;cursor:pointer">Upload Photo</button>
-          <input id="lpePhotoInput" type="file" accept="image/*" style="position:absolute;width:1px;height:1px;opacity:0;overflow:hidden;pointer-events:none">
+          ${hostelOnly?'':`<button type="button" onclick="document.getElementById('lpePhotoInput').click()" style="display:inline-block;padding:8px 16px;border:0;border-radius:10px;background:var(--lpu-grad-label);color:var(--lpu-text);font-size:13px;font-weight:600;cursor:pointer">Upload Photo</button>
+          <input id="lpePhotoInput" type="file" accept="image/*" style="position:absolute;width:1px;height:1px;opacity:0;overflow:hidden;pointer-events:none">`}
         </div>
         <div class="field"><label for="lpeName">Student Name (University Record)</label><input id="lpeName" type="text" value="${esc(cur.name)}" readonly disabled style="background:#f3f3f3;color:#666"></div>
-        <div class="field"><label for="lpeId">Registration Number / ID</label><input id="lpeId" type="text" value="${esc(cur.id)}"></div>
-        <div class="field"><label for="lpeFatherName">Father's Name</label><input id="lpeFatherName" type="text" value="${esc(fName)}"></div>
-        <div class="field"><label for="lpeFatherPhone">Father's Phone Number</label><input id="lpeFatherPhone" type="tel" value="${esc(fPhone)}"></div>
-        <div class="field"><label for="lpeMotherName">Mother's Name</label><input id="lpeMotherName" type="text" value="${esc(mName)}"></div>
-        <div class="field"><label for="lpeMotherPhone">Mother's Phone Number</label><input id="lpeMotherPhone" type="tel" value="${esc(mPhone)}"></div>
-        <div class="field"><label for="lpePermanentAddress">Permanent Address</label><input id="lpePermanentAddress" type="text" value="${esc(permVal)}"></div>
-        <div class="field"><label for="lpeCorrespondenceAddress">Correspondence Address</label><input id="lpeCorrespondenceAddress" type="text" value="${esc(corrVal)}"></div>
-        <div class="field"><label for="lpeContact">Contact Number</label><input id="lpeContact" type="tel" value="${esc(contactVal)}"></div>
-        <div class="field"><label for="lpeEmail">Email</label><input id="lpeEmail" type="email" value="${esc(emailVal)}"></div>
-        <div class="field"><label for="lpeDob">Date of Birth</label><input id="lpeDob" type="text" value="${esc(dobVal)}" placeholder="DD-MM-YYYY"></div>
-        <div class="field"><label for="lpeGender">Student Gender</label><select id="lpeGender" style="width:100%;height:42px;padding:0 12px;border:1px solid #ddd;border-radius:10px;background:#fff;font:inherit;color:var(--lpu-text)"><option value="">Select Gender</option>${customGenderOpt}${stdGenderOpts.map(g=>`<option value="${g}"${genderVal===g?' selected':''}>${g}</option>`).join('')}</select></div>
-        <div style="margin:14px 0 8px;padding-top:12px;border-top:1px solid var(--lpu-border);font-size:12.5px;font-weight:600;color:var(--lpu-muted)">Academic &amp; Hostel Records (Read-Only)</div>
+        <div class="field"><label for="lpeId">Registration Number / ID</label><input id="lpeId" type="text" value="${esc(cur.id)}"${basicRO}></div>
+        <div class="field"><label for="lpeFatherName">Father's Name</label><input id="lpeFatherName" type="text" value="${esc(fName)}"${basicRO}></div>
+        <div class="field"><label for="lpeFatherPhone">Father's Phone Number</label><input id="lpeFatherPhone" type="tel" value="${esc(fPhone)}"${basicRO}></div>
+        <div class="field"><label for="lpeMotherName">Mother's Name</label><input id="lpeMotherName" type="text" value="${esc(mName)}"${basicRO}></div>
+        <div class="field"><label for="lpeMotherPhone">Mother's Phone Number</label><input id="lpeMotherPhone" type="tel" value="${esc(mPhone)}"${basicRO}></div>
+        <div class="field"><label for="lpePermanentAddress">Permanent Address</label><input id="lpePermanentAddress" type="text" value="${esc(permVal)}"${basicRO}></div>
+        <div class="field"><label for="lpeCorrespondenceAddress">Correspondence Address</label><input id="lpeCorrespondenceAddress" type="text" value="${esc(corrVal)}"${basicRO}></div>
+        <div class="field"><label for="lpeContact">Contact Number</label><input id="lpeContact" type="tel" value="${esc(contactVal)}"${basicRO}></div>
+        <div class="field"><label for="lpeEmail">Email</label><input id="lpeEmail" type="email" value="${esc(emailVal)}"${basicRO}></div>
+        <div class="field"><label for="lpeDob">Date of Birth</label><input id="lpeDob" type="text" value="${esc(dobVal)}" placeholder="DD-MM-YYYY"${basicRO}></div>
+        <div class="field"><label for="lpeGender">Student Gender</label><select id="lpeGender"${hostelOnly?' disabled':''} style="width:100%;height:42px;padding:0 12px;border:1px solid #ddd;border-radius:10px;background:${hostelOnly?'#f3f3f3':'#fff'};font:inherit;color:${hostelOnly?'#666':'var(--lpu-text)'}"><option value="">Select Gender</option>${customGenderOpt}${stdGenderOpts.map(g=>`<option value="${g}"${genderVal===g?' selected':''}>${g}</option>`).join('')}</select></div>
+        <div style="margin:14px 0 8px;padding-top:12px;border-top:1px solid var(--lpu-border);font-size:12.5px;font-weight:600;color:var(--lpu-muted)">Academic Records (Read-Only)</div>
         <div class="field"><label>Program</label><input type="text" value="${esc(progStr)}" readonly disabled style="background:#f3f3f3;color:#666"></div>
         <div class="field"><label>Admission Session</label><input type="text" value="${esc(admSession)}" readonly disabled style="background:#f3f3f3;color:#666"></div>
         <div class="field"><label>Batch</label><input type="text" value="${esc(batchYear)}" readonly disabled style="background:#f3f3f3;color:#666"></div>
         <div class="field"><label>Section</label><input type="text" value="${esc(sectionCode)}" readonly disabled style="background:#f3f3f3;color:#666"></div>
         <div class="field"><label>TPC</label><input type="text" value="${esc(tpcInfo)}" readonly disabled style="background:#f3f3f3;color:#666"></div>
-        <div class="field"><label>Hostel</label><input type="text" value="${esc(cleanProfileField(cur.hostel))}" readonly disabled style="background:#f3f3f3;color:#666"></div>
-        <div class="field"><label>Warden</label><input type="text" value="${esc(wardenInfo)}" readonly disabled style="background:#f3f3f3;color:#666"></div>
-        <div class="field"><label>Allocated Mess</label><input type="text" value="${esc(cleanProfileField(cur.mess))}" readonly disabled style="background:#f3f3f3;color:#666"></div>
+        <div id="lpeHostelSection" style="margin:14px 0 8px;padding-top:12px;border-top:1px solid var(--lpu-border);font-size:12.5px;font-weight:600;color:${allowHostelEdit?'var(--lpu-nav-active)':'var(--lpu-muted)'}">${allowHostelEdit?'Hostel Details (Unlocked)':'Hostel Details (Read-Only)'}</div>
+        <div class="field"><label for="lpeHostel">Hostel</label><input id="lpeHostel" type="text" value="${esc(hostelVal)}"${hostelRO}></div>
+        <div class="field"><label for="lpeWarden">Warden</label><input id="lpeWarden" type="text" value="${esc(wardenVal)}"${hostelRO}></div>
+        <div class="field"><label for="lpeAllocatedMess">Allocated Mess</label><input id="lpeAllocatedMess" type="text" value="${esc(messVal)}"${hostelRO}></div>
         <div style="display:flex;gap:10px;margin-top:10px">
           <button type="button" id="lpeCancelBtn" style="flex:1;height:46px;border:1px solid var(--lpu-border);border-radius:12px;background:var(--lpu-white);color:var(--lpu-text);font-size:14.5px;font-weight:600;cursor:pointer">Cancel</button>
           <button type="button" id="lpeSaveBtn" class="lpu-grad-btn" style="flex:1.4;height:46px;margin-top:0;font-size:14.5px">Save Profile</button>
         </div>
       </div>
     </div>`,'','lpu-profile-edit',skipHistory);
+  if(hostelOnly){
+    const hs=document.getElementById('lpeHostelSection');
+    if(hs && typeof hs.scrollIntoView==='function') hs.scrollIntoView({block:'start'});
+  }
   const fileEl=document.getElementById('lpePhotoInput');
   const prevImg=document.getElementById('lpePhotoPreview');
   const cancelBtn=document.getElementById('lpeCancelBtn');
@@ -3005,38 +3072,51 @@ function openLpuProfileEditor(skipHistory){
       });
     });
   }
-  if(cancelBtn) cancelBtn.onclick=()=>navigateBack(()=>openLpuProfile(true));
+  if(cancelBtn) cancelBtn.onclick=()=>{resetProfileTapCounters(false);navigateBack(()=>openLpuProfile(true));};
   if(saveBtn){
     saveBtn.onclick=async()=>{
       if(lpePhotoTask) await lpePhotoTask;
       const latest=getProfile();
-      const fn=document.getElementById('lpeFatherName')?.value??fName;
-      const fpVal=document.getElementById('lpeFatherPhone')?.value??fPhone;
-      const mn=document.getElementById('lpeMotherName')?.value??mName;
-      const mpVal=document.getElementById('lpeMotherPhone')?.value??mPhone;
-      const nextId=(document.getElementById('lpeId')?.value??latest.id).trim()||latest.id;
-      const nextPerm=(document.getElementById('lpePermanentAddress')?.value??'').trim();
-      const nextCorr=(document.getElementById('lpeCorrespondenceAddress')?.value??'').trim();
-      const updated={
-        ...latest,
-        photo:nextPhoto||DEFAULT_PHOTO,
-        id:nextId,
-        fatherName:fn.trim(),
-        fatherPhone:fpVal.trim(),
-        father:formatParentContact(fn,fpVal),
-        motherName:mn.trim(),
-        motherPhone:mpVal.trim(),
-        mother:formatParentContact(mn,mpVal),
-        permanentAddress:nextPerm,
-        address:nextPerm,
-        correspondenceAddress:nextCorr,
-        parentAddress:nextCorr,
-        contact:(document.getElementById('lpeContact')?.value??'').trim(),
-        email:(document.getElementById('lpeEmail')?.value??'').trim(),
-        dob:(document.getElementById('lpeDob')?.value??'').trim(),
-        gender:(document.getElementById('lpeGender')?.value??'').trim()
-      };
+      const updated={...latest};
+      if(!hostelOnly){
+        const fn=document.getElementById('lpeFatherName')?.value??fName;
+        const fpVal=document.getElementById('lpeFatherPhone')?.value??fPhone;
+        const mn=document.getElementById('lpeMotherName')?.value??mName;
+        const mpVal=document.getElementById('lpeMotherPhone')?.value??mPhone;
+        const nextId=(document.getElementById('lpeId')?.value??latest.id).trim()||latest.id;
+        const nextPerm=(document.getElementById('lpePermanentAddress')?.value??'').trim();
+        const nextCorr=(document.getElementById('lpeCorrespondenceAddress')?.value??'').trim();
+        updated.photo=nextPhoto||DEFAULT_PHOTO;
+        updated.id=nextId;
+        updated.fatherName=fn.trim();
+        updated.fatherPhone=fpVal.trim();
+        updated.father=formatParentContact(fn,fpVal);
+        updated.motherName=mn.trim();
+        updated.motherPhone=mpVal.trim();
+        updated.mother=formatParentContact(mn,mpVal);
+        updated.permanentAddress=nextPerm;
+        updated.address=nextPerm;
+        updated.correspondenceAddress=nextCorr;
+        updated.parentAddress=nextCorr;
+        updated.contact=(document.getElementById('lpeContact')?.value??'').trim();
+        updated.email=(document.getElementById('lpeEmail')?.value??'').trim();
+        updated.dob=(document.getElementById('lpeDob')?.value??'').trim();
+        updated.gender=(document.getElementById('lpeGender')?.value??'').trim();
+      }
+      if(allowHostelEdit){
+        const nextHostel=(document.getElementById('lpeHostel')?.value??'').trim();
+        const nextWarden=(document.getElementById('lpeWarden')?.value??'').trim();
+        const nextMess=(document.getElementById('lpeAllocatedMess')?.value??'').trim();
+        if(!nextHostel || !nextWarden || !nextMess){
+          alert('Hostel, Warden, and Allocated Mess cannot be empty.');
+          return;
+        }
+        updated.hostel=nextHostel;
+        updated.warden=nextWarden;
+        updated.mess=nextMess;
+      }
       if(saveProfile(updated)){
+        resetProfileTapCounters(false);
         setAppRoute('profile',{replace:true});
         openLpuProfile(true);
       }
