@@ -405,6 +405,35 @@ button,input{font:inherit}
     margin-bottom:6px;
     text-shadow:0px 1px 2px rgba(0,0,0,0.3);
 }
+.duplicate-msg{
+    text-align:center;
+    font-size:21px;
+    font-weight:700;
+    line-height:1.28;
+    color:#d81624;
+    margin:-10px auto 10px;
+    max-width:320px;
+    letter-spacing:0.1px;
+    text-shadow:0px 1px 2.5px rgba(0,0,0,0.35);
+}
+.pass.is-duplicate .brown-box{
+    background:#ff0000;
+    padding:20px;
+}
+.pass.is-duplicate .brown-inner{
+    border:0;
+    border-radius:2px;
+    height:224px;
+    padding:0;
+}
+.pass.is-duplicate .duplicate-canvas{
+    position:static;
+    inset:auto;
+    width:100%;
+    height:100%;
+    display:block;
+    pointer-events:none;
+}
 .rate-wrap{
     text-align:center;
 }
@@ -1025,6 +1054,335 @@ function normalizeAccentColor(raw){
   }catch(e){}
   return '';
 }
+const MEAL_TYPES=['Breakfast','Lunch','Dinner'];
+const IST_TIMEZONE='Asia/Kolkata';
+const MEAL_SCHEDULE_IST={
+  Breakfast:{startMinutes:0,endMinutes:9*60+29,endExclusiveMinutes:9*60+30,label:'Breakfast'},
+  Lunch:{startMinutes:12*60,endMinutes:15*60+30,label:'Lunch'},
+  Dinner:{startMinutes:19*60+30,endMinutes:21*60+30,label:'Dinner'}
+};
+const MEAL_CONSUMPTION_KEY='messMealConsumptionV1';
+const MEAL_DB_NAME='lputouchMessDB';
+const MEAL_DB_STORE='mealConsumptions';
+let mealConsumptionCache=null;
+let mealDbHydratePromise=null;
+let mealValidationBusy=false;
+function normalizeMealType(raw){
+  const s=String(raw||'').trim().toLowerCase();
+  if(s==='breakfast') return 'Breakfast';
+  if(s==='dinner') return 'Dinner';
+  return 'Lunch';
+}
+function getMealDisplayLabel(raw){
+  const m=normalizeMealType(raw);
+  return m==='Breakfast'?'BreakFast':m;
+}
+function getRestrictedMealMessage(raw){
+  return `${getMealDisplayLabel(raw)} can not be availed at this time.`;
+}
+function getIstDateTimeParts(dateInput){
+  const d=dateInput instanceof Date?dateInput:(dateInput!==undefined?new Date(dateInput):new Date());
+  try{
+    const fmt=new Intl.DateTimeFormat('en-GB',{
+      timeZone:IST_TIMEZONE,
+      year:'numeric',
+      month:'2-digit',
+      day:'2-digit',
+      hour:'2-digit',
+      minute:'2-digit',
+      second:'2-digit',
+      hour12:false
+    });
+    const parts=fmt.formatToParts(d);
+    const map={};
+    for(const p of parts){
+      if(p.type!=='literal') map[p.type]=p.value;
+    }
+    const year=Number(map.year);
+    const month=Number(map.month);
+    const day=Number(map.day);
+    let hour=Number(map.hour);
+    if(hour===24) hour=0;
+    const minute=Number(map.minute);
+    const second=Number(map.second);
+    if(year && month && day){
+      const mm=String(month).padStart(2,'0');
+      const dd=String(day).padStart(2,'0');
+      const hh=String(hour).padStart(2,'0');
+      const mi=String(minute).padStart(2,'0');
+      const ss=String(second).padStart(2,'0');
+      const dateStr=`${year}-${mm}-${dd}`;
+      return {
+        year,
+        month,
+        day,
+        hour,
+        minute,
+        second,
+        dateStr,
+        isoIst:`${dateStr}T${hh}:${mi}:${ss}+05:30`,
+        totalMinutes:hour*60+minute
+      };
+    }
+  }catch(e){}
+  const istDate=new Date(d.getTime()+330*60000);
+  const year=istDate.getUTCFullYear();
+  const month=istDate.getUTCMonth()+1;
+  const day=istDate.getUTCDate();
+  const hour=istDate.getUTCHours();
+  const minute=istDate.getUTCMinutes();
+  const second=istDate.getUTCSeconds();
+  const mm=String(month).padStart(2,'0');
+  const dd=String(day).padStart(2,'0');
+  const hh=String(hour).padStart(2,'0');
+  const mi=String(minute).padStart(2,'0');
+  const ss=String(second).padStart(2,'0');
+  const dateStr=`${year}-${mm}-${dd}`;
+  return {
+    year,
+    month,
+    day,
+    hour,
+    minute,
+    second,
+    dateStr,
+    isoIst:`${dateStr}T${hh}:${mi}:${ss}+05:30`,
+    totalMinutes:hour*60+minute
+  };
+}
+function getApplicableMealDate(dateObj){
+  return getIstDateTimeParts(dateObj).dateStr;
+}
+function isMealAllowedAtIstMinutes(mealType,istMinutes){
+  const m=normalizeMealType(mealType);
+  const sched=MEAL_SCHEDULE_IST[m];
+  if(!sched) return false;
+  if(m==='Breakfast'){
+    return istMinutes>=sched.startMinutes && istMinutes<sched.endExclusiveMinutes;
+  }
+  return istMinutes>=sched.startMinutes && istMinutes<=sched.endMinutes;
+}
+function getMealSessionInfo(mealType,dateObj){
+  const normalizedMeal=normalizeMealType(mealType);
+  const ist=getIstDateTimeParts(dateObj);
+  const sched=MEAL_SCHEDULE_IST[normalizedMeal]||MEAL_SCHEDULE_IST.Lunch;
+  let sessionSlot='00:00';
+  if(normalizedMeal==='Lunch'){
+    sessionSlot=ist.totalMinutes>=sched.startMinutes?'12:00':'pre-12:00';
+  }else if(normalizedMeal==='Dinner'){
+    sessionSlot=ist.totalMinutes>=sched.startMinutes?'19:30':'pre-19:30';
+  }
+  const allowedNow=isMealAllowedAtIstMinutes(normalizedMeal,ist.totalMinutes);
+  return {
+    mealType:normalizedMeal,
+    mealDate:ist.dateStr,
+    sessionSlot,
+    allowedNow,
+    istMinutes:ist.totalMinutes,
+    isoIst:ist.isoIst,
+    timezone:IST_TIMEZONE
+  };
+}
+function getNormalizedStudentKey(studentId){
+  const s=String(studentId||'').trim().toUpperCase();
+  return s||'DEFAULT';
+}
+function buildMealRecordId(studentId,mealType,mealDate,sessionSlot){
+  const normalizedMeal=normalizeMealType(mealType);
+  const fallbackSession=getMealSessionInfo(normalizedMeal);
+  const datePart=mealDate||fallbackSession.mealDate;
+  const slotPart=sessionSlot||fallbackSession.sessionSlot;
+  return `${getNormalizedStudentKey(studentId)}::${datePart}::${normalizedMeal}::${slotPart}`;
+}
+function readMealConsumptionLocal(){
+  try{
+    const raw=localStorage.getItem(MEAL_CONSUMPTION_KEY);
+    if(!raw) return {};
+    const parsed=JSON.parse(raw);
+    return (parsed && typeof parsed==='object' && !Array.isArray(parsed))?parsed:{};
+  }catch(e){
+    return {};
+  }
+}
+function pruneOldMealRecords(map,todayDate){
+  const cutoff=new Date(`${todayDate}T00:00:00+05:30`);
+  cutoff.setDate(cutoff.getDate()-14);
+  const cutoffStr=getApplicableMealDate(cutoff);
+  const next={};
+  Object.keys(map||{}).forEach(k=>{
+    const rec=map[k];
+    if(rec && typeof rec==='object' && rec.mealDate && rec.mealDate>=cutoffStr){
+      next[k]=rec;
+    }
+  });
+  return next;
+}
+function writeMealConsumptionLocal(map){
+  const pruned=pruneOldMealRecords(map,getApplicableMealDate());
+  mealConsumptionCache=pruned;
+  try{localStorage.setItem(MEAL_CONSUMPTION_KEY,JSON.stringify(pruned));}catch(e){}
+  return pruned;
+}
+function openMealConsumptionDb(){
+  return new Promise(resolve=>{
+    if(typeof indexedDB==='undefined'){resolve(null);return}
+    try{
+      const req=indexedDB.open(MEAL_DB_NAME,1);
+      req.onupgradeneeded=()=>{
+        const db=req.result;
+        if(!db.objectStoreNames.contains(MEAL_DB_STORE)){
+          db.createObjectStore(MEAL_DB_STORE,{keyPath:'id'});
+        }
+      };
+      req.onsuccess=()=>resolve(req.result);
+      req.onerror=()=>resolve(null);
+      req.onblocked=()=>resolve(null);
+    }catch(e){
+      resolve(null);
+    }
+  });
+}
+function putMealRecordDb(record){
+  return openMealConsumptionDb().then(db=>{
+    if(!db) return false;
+    return new Promise(resolve=>{
+      try{
+        const tx=db.transaction(MEAL_DB_STORE,'readwrite');
+        tx.objectStore(MEAL_DB_STORE).put(record);
+        tx.oncomplete=()=>{db.close();resolve(true)};
+        tx.onerror=()=>{db.close();resolve(false)};
+      }catch(e){
+        try{db.close()}catch(_){}
+        resolve(false);
+      }
+    });
+  });
+}
+function getMealRecordDb(id){
+  return openMealConsumptionDb().then(db=>{
+    if(!db) return null;
+    return new Promise(resolve=>{
+      try{
+        const tx=db.transaction(MEAL_DB_STORE,'readonly');
+        const req=tx.objectStore(MEAL_DB_STORE).get(id);
+        req.onsuccess=()=>{const res=req.result||null;db.close();resolve(res)};
+        req.onerror=()=>{db.close();resolve(null)};
+      }catch(e){
+        try{db.close()}catch(_){}
+        resolve(null);
+      }
+    });
+  });
+}
+function hydrateMealConsumptionStore(){
+  if(!mealConsumptionCache) mealConsumptionCache=readMealConsumptionLocal();
+  if(mealDbHydratePromise) return mealDbHydratePromise;
+  mealDbHydratePromise=openMealConsumptionDb().then(db=>{
+    if(!db) return mealConsumptionCache;
+    return new Promise(resolve=>{
+      try{
+        const tx=db.transaction(MEAL_DB_STORE,'readwrite');
+        const store=tx.objectStore(MEAL_DB_STORE);
+        const req=store.getAll();
+        req.onsuccess=()=>{
+          const merged={...readMealConsumptionLocal(),...(mealConsumptionCache||{})};
+          const dbRows=Array.isArray(req.result)?req.result:[];
+          dbRows.forEach(row=>{
+            if(row && row.id && !merged[row.id]) merged[row.id]=row;
+          });
+          const pruned=writeMealConsumptionLocal(merged);
+          Object.keys(pruned).forEach(id=>{
+            const existsInDb=dbRows.some(r=>r && r.id===id);
+            if(!existsInDb) store.put(pruned[id]);
+          });
+          resolve(pruned);
+        };
+        tx.oncomplete=()=>db.close();
+        tx.onerror=()=>{db.close();resolve(mealConsumptionCache||{})};
+        req.onerror=()=>{db.close();resolve(mealConsumptionCache||{})};
+      }catch(e){
+        try{db.close()}catch(_){}
+        resolve(mealConsumptionCache||{});
+      }
+    });
+  });
+  return mealDbHydratePromise;
+}
+async function validateAndConsumeMeal({studentId,mealType,mealDate,sessionSlot,nowDate,qrPayload,verificationCode}){
+  const session=getMealSessionInfo(mealType,nowDate);
+  const normalizedMeal=session.mealType;
+  const dateKey=mealDate||session.mealDate;
+  const slotKey=sessionSlot||session.sessionSlot;
+  if(!session.allowedNow){
+    return {
+      status:'restricted',
+      restricted:true,
+      alreadyTaken:false,
+      message:getRestrictedMealMessage(normalizedMeal),
+      mealType:normalizedMeal,
+      mealDate:dateKey,
+      sessionSlot:slotKey,
+      istMinutes:session.istMinutes,
+      timezone:IST_TIMEZONE,
+      record:null
+    };
+  }
+  const id=buildMealRecordId(studentId,normalizedMeal,dateKey,slotKey);
+  try{
+    await Promise.race([hydrateMealConsumptionStore(),new Promise(res=>setTimeout(res,350))]);
+  }catch(e){}
+  const localMap={...readMealConsumptionLocal(),...(mealConsumptionCache||{})};
+  let existing=localMap[id]||null;
+  if(!existing){
+    try{
+      existing=await Promise.race([getMealRecordDb(id),new Promise(res=>setTimeout(()=>res(null),350))]);
+    }catch(e){existing=null}
+  }
+  if(existing){
+    localMap[id]=existing;
+    writeMealConsumptionLocal(localMap);
+    return {
+      status:'duplicate',
+      restricted:false,
+      alreadyTaken:true,
+      message:'You have Already Taken this Meal',
+      mealType:normalizedMeal,
+      mealDate:dateKey,
+      sessionSlot:slotKey,
+      istMinutes:session.istMinutes,
+      timezone:IST_TIMEZONE,
+      record:existing
+    };
+  }
+  const nowRef=nowDate instanceof Date?nowDate:(nowDate!==undefined?new Date(nowDate):new Date());
+  const newRecord={
+    id,
+    studentId:getNormalizedStudentKey(studentId),
+    mealType:normalizedMeal,
+    mealDate:dateKey,
+    sessionSlot:slotKey,
+    status:'consumed',
+    consumedAt:nowRef.getTime(),
+    consumedAtIST:session.isoIst,
+    qrPayload:String(qrPayload||''),
+    verificationCode:String(verificationCode||'')
+  };
+  localMap[id]=newRecord;
+  writeMealConsumptionLocal(localMap);
+  putMealRecordDb(newRecord).catch(()=>{});
+  return {
+    status:'approved',
+    restricted:false,
+    alreadyTaken:false,
+    message:'Meal Approved',
+    mealType:normalizedMeal,
+    mealDate:dateKey,
+    sessionSlot:slotKey,
+    istMinutes:session.istMinutes,
+    timezone:IST_TIMEZONE,
+    record:newRecord
+  };
+}
 function getMessAccentColor(){
   const p=getProfile();
   const fromProfile=normalizeAccentColor(p&&p.accent);
@@ -1532,7 +1890,9 @@ async function showScanner(){
    }
  },90);
 
+ let cancelled=false;
  scannerCleanup=()=>{
+   cancelled=true;
    running=false;
    if(particleTimer){clearInterval(particleTimer);particleTimer=null}
    if(rafId){cancelAnimationFrame(rafId);rafId=null}
@@ -1584,8 +1944,8 @@ async function showScanner(){
    frozenCanvas.classList.add('open');
  };
 
- const handleDecodedResult=(decoded)=>{
-   if(scanLocked || !running) return;
+ const handleDecodedResult=async(decoded)=>{
+   if(scanLocked || !running || mealValidationBusy) return;
    if(!decoded || decoded.data===null || decoded.data===undefined){
      setStatus('Unable to detect a readable QR code in that image.','error');
      return;
@@ -1601,6 +1961,7 @@ async function showScanner(){
      }
      return;
    }
+   mealValidationBusy=true;
    scanLocked=true;
    running=false;
    if(rafId){cancelAnimationFrame(rafId);rafId=null}
@@ -1622,27 +1983,70 @@ async function showScanner(){
    if(scanBeep){
      try{scanBeep.currentTime=0;scanBeep.play().catch(()=>{})}catch(e){}
    }
-   try{
-     sessionStorage.setItem('messPassScanMeta',JSON.stringify({
-       rawPayload:check.text,
-       meal:selectedMeal||'Lunch',
-       scannedAt:Date.now()
-     }));
-   }catch(e){}
+
+   const activeProfile=getProfile();
+   const mealSession=getMealSessionInfo(selectedMeal);
+   const normalizedMeal=mealSession.mealType;
+   const mealDisplay=getMealDisplayLabel(normalizedMeal);
+   const mealDate=mealSession.mealDate;
+   const sessionSlot=mealSession.sessionSlot;
    const newCode=getPassVerificationCode(true);
-   try{
-     const mealDisplay=(selectedMeal==='Breakfast')?'BreakFast':(selectedMeal||'Lunch');
-     sessionStorage.setItem('messPassActive',JSON.stringify({meal:mealDisplay,code:newCode}));
-   }catch(e){}
 
    if(resultTextEl) resultTextEl.textContent=check.text;
    if(resultWrap) resultWrap.classList.add('open');
 
-   autoNavTimer=setTimeout(()=>{
-     autoNavTimer=null;
-     stopCamera();
-     showPass(false,true);
-   },700);
+   let validation={status:'approved',restricted:false,alreadyTaken:false,mealType:normalizedMeal,mealDate,sessionSlot};
+   try{
+     const [res]=await Promise.all([
+       validateAndConsumeMeal({
+         studentId:activeProfile&&activeProfile.id,
+         mealType:normalizedMeal,
+         mealDate,
+         sessionSlot,
+         qrPayload:check.text,
+         verificationCode:newCode
+       }),
+       new Promise(res=>{autoNavTimer=setTimeout(()=>{autoNavTimer=null;res()},700);})
+     ]);
+     if(res) validation=res;
+   }catch(e){
+     await new Promise(res=>{autoNavTimer=setTimeout(()=>{autoNavTimer=null;res()},700);});
+   }finally{
+     mealValidationBusy=false;
+   }
+
+   if(cancelled) return;
+
+   const passStatus=validation.status||(validation.restricted?'restricted':(validation.alreadyTaken?'duplicate':'approved'));
+   const isDuplicate=passStatus==='duplicate';
+   const isRestricted=passStatus==='restricted';
+   try{
+     sessionStorage.setItem('messPassScanMeta',JSON.stringify({
+       rawPayload:check.text,
+       meal:normalizedMeal,
+       mealDate,
+       sessionSlot,
+       passStatus,
+       restricted:isRestricted,
+       duplicate:isDuplicate,
+       scannedAt:Date.now()
+     }));
+   }catch(e){}
+   try{
+     sessionStorage.setItem('messPassActive',JSON.stringify({
+       meal:mealDisplay,
+       mealType:normalizedMeal,
+       mealDate,
+       sessionSlot,
+       code:newCode,
+       passStatus,
+       restricted:isRestricted,
+       duplicate:isDuplicate
+     }));
+   }catch(e){}
+
+   stopCamera();
+   showPass(false,true,{passStatus,restricted:isRestricted,duplicate:isDuplicate,mealType:normalizedMeal,mealDate,sessionSlot});
  };
 
  document.getElementById('scannerBackBtn').onclick=()=>{stopCamera();navigateBack(()=>showCoupon())};
@@ -1978,16 +2382,169 @@ function attachProfilePhotoUpload(el,onUpdated){
     }
   });
 }
-function showPass(skipHistory,replaceFromScanner){
+function initDuplicateWarningAnimation(canvas){
+ if(!canvas) return;
+ const ctx=canvas.getContext('2d');
+ if(!ctx) return;
+ const particles=Array.from({length:18},(_,i)=>{
+   const angle=(i/18)*Math.PI*2+((i%3)-1)*0.12;
+   return {
+     angle,
+     maxDist:36+(i%4)*7,
+     radius:1.6+(i%3)*0.65,
+     isDash:i%4===1,
+     dashTilt:angle+(i%2===0?0.35:-0.35),
+     color:['#ff1744','#d50000','#b71c1c','#ff5252','#ef9a9a'][i%5]
+   };
+ });
+ const cycleMs=2400;
+ const startTime=performance.now();
+ const easeOutCubic=x=>1-Math.pow(1-x,3);
+ const drawFrame=now=>{
+   if(!document.body.contains(canvas)){acceptedRaf=null;return}
+   const dpr=Math.min(window.devicePixelRatio||1,3);
+   const cssW=canvas.clientWidth||330;
+   const cssH=canvas.clientHeight||224;
+   const targetW=Math.max(1,Math.round(cssW*dpr));
+   const targetH=Math.max(1,Math.round(cssH*dpr));
+   if(canvas.width!==targetW || canvas.height!==targetH){
+     canvas.width=targetW;
+     canvas.height=targetH;
+   }
+   ctx.save();
+   ctx.scale(dpr,dpr);
+   ctx.fillStyle='#ffffff';
+   ctx.fillRect(0,0,cssW,cssH);
+
+   const cx=cssW/2;
+   const cy=cssH/2;
+   const baseR=Math.min(46,Math.max(36,Math.round(Math.min(cssW,cssH)*0.205)));
+   const t=((now-startTime)%cycleMs)/cycleMs;
+
+   if(t<0.24){
+     const p=t/0.24;
+     const startAngle=-Math.PI*0.65+p*Math.PI*0.35;
+     const endAngle=startAngle+easeOutCubic(p)*Math.PI*2;
+     ctx.beginPath();
+     ctx.arc(cx,cy,baseR,startAngle,endAngle);
+     ctx.strokeStyle='#e61414';
+     ctx.lineWidth=2.8;
+     ctx.lineCap='round';
+     ctx.stroke();
+   }else{
+     let scale=1;
+     let xProgress=1;
+     if(t<0.38){
+       const p=(t-0.24)/0.14;
+       scale=p<0.6?(0.82+0.27*(p/0.6)):(1.09-0.09*((p-0.6)/0.4));
+       xProgress=Math.min(1,p*1.4);
+     }
+     const r=baseR*scale;
+
+     if(t>=0.26 && t<0.90){
+       const cp=(t-0.26)/0.64;
+       const alpha=cp<0.15?(cp/0.15):(cp>0.72?Math.max(0,(1-cp)/0.28):1);
+       const travel=easeOutCubic(cp);
+       ctx.save();
+       ctx.globalAlpha=alpha;
+       for(const pt of particles){
+         const dist=baseR*0.95+travel*pt.maxDist;
+         const px=cx+Math.cos(pt.angle)*dist;
+         const py=cy+Math.sin(pt.angle)*dist;
+         ctx.fillStyle=pt.color;
+         if(pt.isDash){
+           ctx.save();
+           ctx.translate(px,py);
+           ctx.rotate(pt.dashTilt);
+           ctx.fillRect(-2.8,-1.1,5.6,2.2);
+           ctx.restore();
+         }else{
+           ctx.beginPath();
+           ctx.arc(px,py,pt.radius,0,Math.PI*2);
+           ctx.fill();
+         }
+       }
+       ctx.restore();
+     }
+
+     ctx.beginPath();
+     ctx.arc(cx,cy,r,0,Math.PI*2);
+     ctx.fillStyle='#ee0f0f';
+     ctx.fill();
+
+     const arm=r*0.365*xProgress;
+     ctx.strokeStyle='#ffffff';
+     ctx.lineWidth=Math.max(6.5,r*0.185);
+     ctx.lineCap='round';
+     ctx.beginPath();
+     ctx.moveTo(cx-arm,cy-arm);
+     ctx.lineTo(cx+arm,cy+arm);
+     ctx.moveTo(cx+arm,cy-arm);
+     ctx.lineTo(cx-arm,cy+arm);
+     ctx.stroke();
+   }
+
+   ctx.restore();
+   acceptedRaf=requestAnimationFrame(drawFrame);
+ };
+ acceptedRaf=requestAnimationFrame(drawFrame);
+}
+function showPass(skipHistory,replaceFromScanner,passOptions){
  hideInstallBar();
  clearPassRuntime();
  profile=getProfile();
  const passAccent=getMessAccentColor();
- const mealDisplay=(selectedMeal==='Breakfast')?'BreakFast':(selectedMeal||'Lunch');
+ let activePass=null;
+ try{activePass=JSON.parse(sessionStorage.getItem('messPassActive')||'null')}catch(e){}
+ const normalizedMeal=normalizeMealType((passOptions&&passOptions.mealType)||selectedMeal||(activePass&&(activePass.mealType||activePass.meal)));
+ selectedMeal=normalizedMeal;
+ const mealDisplay=getMealDisplayLabel(normalizedMeal);
+ const fallbackSession=getMealSessionInfo(normalizedMeal);
+ const mealDate=(passOptions&&passOptions.mealDate)||(activePass&&activePass.mealDate)||fallbackSession.mealDate;
+ const sessionSlot=(passOptions&&passOptions.sessionSlot)||(activePass&&activePass.sessionSlot)||fallbackSession.sessionSlot;
+ let passStatus='approved';
+ if(passOptions && passOptions.passStatus){
+   passStatus=passOptions.passStatus;
+ }else if(passOptions && typeof passOptions.restricted==='boolean' && passOptions.restricted){
+   passStatus='restricted';
+ }else if(passOptions && typeof passOptions.duplicate==='boolean'){
+   passStatus=passOptions.duplicate?'duplicate':'approved';
+ }else if(activePass && normalizeMealType(activePass.mealType||activePass.meal)===normalizedMeal && activePass.passStatus){
+   passStatus=activePass.passStatus;
+ }else if(activePass && normalizeMealType(activePass.mealType||activePass.meal)===normalizedMeal && (typeof activePass.restricted==='boolean' || typeof activePass.duplicate==='boolean')){
+   passStatus=activePass.restricted?'restricted':(activePass.duplicate?'duplicate':'approved');
+ }else if(!fallbackSession.allowedNow){
+   passStatus='restricted';
+ }else{
+   const localMap=readMealConsumptionLocal();
+   const id=buildMealRecordId(profile&&profile.id,normalizedMeal,mealDate,sessionSlot);
+   passStatus=localMap[id]?'duplicate':'approved';
+ }
+ const isRestricted=passStatus==='restricted';
+ const isDuplicate=passStatus==='duplicate';
+ const isWarning=isRestricted || isDuplicate;
  const verificationCode=getPassVerificationCode(false);
- try{sessionStorage.setItem('messPassActive',JSON.stringify({meal:mealDisplay,code:verificationCode}))}catch(e){}
+ try{sessionStorage.setItem('messPassActive',JSON.stringify({meal:mealDisplay,mealType:normalizedMeal,mealDate,sessionSlot,code:verificationCode,passStatus,restricted:isRestricted,duplicate:isDuplicate}))}catch(e){}
  setAppRoute('pass',{skipHistory:!!skipHistory,replace:!!replaceFromScanner});
- app.innerHTML=`<div class="pass" style="--mess-accent:${esc(passAccent)}" data-accent="${esc(passAccent)}">
+ const statusMarkup=isRestricted
+   ? `<div class="duplicate-msg">${esc(getRestrictedMealMessage(normalizedMeal))}</div>`
+   : (isDuplicate
+     ? `<div class="duplicate-msg">You have Already Taken this Meal</div>`
+     : `<div class="approved">Meal Approved</div>
+      <div class="rate-wrap"><button class="rate-btn" id="passRateUsBtn" type="button">⭐ RATE US</button></div>`);
+ const acceptanceBoxMarkup=isWarning
+   ? `<div class="brown-box">
+      <div class="brown-inner">
+        <canvas id="duplicateCanvas" class="duplicate-canvas"></canvas>
+      </div>
+    </div>`
+   : `<div class="brown-box" style="background-color:${esc(passAccent)}">
+      <div class="brown-inner">
+        <video id="acceptedVideo" src="${EMBEDDED_ACCEPTED_VIDEO}" autoplay loop muted playsinline style="filter:brightness(1.06) contrast(1.06);"></video>
+        <canvas id="acceptedCanvas" style="display:none;"></canvas>
+      </div>
+    </div>`;
+ app.innerHTML=`<div class="pass${isWarning?' is-duplicate':''}${isRestricted?' is-restricted':''}" style="--mess-accent:${esc(passAccent)}" data-accent="${esc(passAccent)}" data-status="${esc(passStatus)}" data-duplicate="${isDuplicate?'1':'0'}" data-restricted="${isRestricted?'1':'0'}">
 <div class="topbar">
   <div class="handle"></div>
   <span>Mess Pass</span>
@@ -2023,15 +2580,9 @@ function showPass(skipHistory,replaceFromScanner){
         <div class="date" id="dateText"></div>
         <div class="time" id="timeText"></div>
       </div>
-      <div class="approved">Meal Approved</div>
-      <div class="rate-wrap"><button class="rate-btn" id="passRateUsBtn" type="button">⭐ RATE US</button></div>
+      ${statusMarkup}
     </div>
-    <div class="brown-box" style="background-color:${esc(passAccent)}">
-      <div class="brown-inner">
-        <video id="acceptedVideo" src="${EMBEDDED_ACCEPTED_VIDEO}" autoplay loop muted playsinline style="filter:brightness(1.06) contrast(1.06);"></video>
-        <canvas id="acceptedCanvas" style="display:none;"></canvas>
-      </div>
-    </div>
+    ${acceptanceBoxMarkup}
   </article>
   <section class="pass-details-card" aria-label="Student Details">
     <div class="pass-details-list">
@@ -2054,58 +2605,62 @@ ${getFeedbackModalMarkup()}
  if(passRateBtn) passRateBtn.onclick=openFeedback;
  attachFeedbackHandlers();
 
- (function initPureWhiteAccepted(){
-   const av=document.getElementById('acceptedVideo');
-   const ac=document.getElementById('acceptedCanvas');
-   if(!av || !ac) return;
-   const actx=ac.getContext('2d',{willReadFrequently:true});
-   if(!actx) return;
-   let lastTime=-1, active=true;
-   const drawWhiteFrame=()=>{
-     if(!active || !document.body.contains(ac)){acceptedRaf=null;return}
-     try{
-       if(av.readyState>=2 && av.videoWidth>0 && av.videoHeight>0 && av.currentTime!==lastTime){
-         lastTime=av.currentTime;
-         const vw=av.videoWidth, vh=av.videoHeight;
-         const sx=Math.round(vw*0.02), sy=Math.round(vh*0.02);
-         const sw=Math.max(1,vw-sx*2);
-         const sh=Math.max(1,Math.round(vh*0.92));
-         const scale=Math.min(1,640/Math.max(sw,sh));
-         const cw=Math.max(1,Math.round(sw*scale));
-         const ch=Math.max(1,Math.round(sh*scale));
-         if(ac.width!==cw || ac.height!==ch){ac.width=cw;ac.height=ch}
-         actx.drawImage(av,sx,sy,sw,sh,0,0,cw,ch);
-         const img=actx.getImageData(0,0,cw,ch);
-         const d=img.data;
-         for(let i=0;i<d.length;i+=4){
-           const r=d[i], g=d[i+1], b=d[i+2];
-           const maxC=r>g?(r>b?r:b):(g>b?g:b);
-           const minC=r<g?(r<b?r:b):(g<b?g:b);
-           if(maxC-minC<=24){
-             if(minC>=226){
-               d[i]=255; d[i+1]=255; d[i+2]=255;
-             }else if(minC>=208){
-               const t=(minC-208)/18;
-               d[i]=Math.round(r+(255-r)*t);
-               d[i+1]=Math.round(g+(255-g)*t);
-               d[i+2]=Math.round(b+(255-b)*t);
+ if(isWarning){
+   initDuplicateWarningAnimation(document.getElementById('duplicateCanvas'));
+ }else{
+   (function initPureWhiteAccepted(){
+     const av=document.getElementById('acceptedVideo');
+     const ac=document.getElementById('acceptedCanvas');
+     if(!av || !ac) return;
+     const actx=ac.getContext('2d',{willReadFrequently:true});
+     if(!actx) return;
+     let lastTime=-1, active=true;
+     const drawWhiteFrame=()=>{
+       if(!active || !document.body.contains(ac)){acceptedRaf=null;return}
+       try{
+         if(av.readyState>=2 && av.videoWidth>0 && av.videoHeight>0 && av.currentTime!==lastTime){
+           lastTime=av.currentTime;
+           const vw=av.videoWidth, vh=av.videoHeight;
+           const sx=Math.round(vw*0.02), sy=Math.round(vh*0.02);
+           const sw=Math.max(1,vw-sx*2);
+           const sh=Math.max(1,Math.round(vh*0.92));
+           const scale=Math.min(1,640/Math.max(sw,sh));
+           const cw=Math.max(1,Math.round(sw*scale));
+           const ch=Math.max(1,Math.round(sh*scale));
+           if(ac.width!==cw || ac.height!==ch){ac.width=cw;ac.height=ch}
+           actx.drawImage(av,sx,sy,sw,sh,0,0,cw,ch);
+           const img=actx.getImageData(0,0,cw,ch);
+           const d=img.data;
+           for(let i=0;i<d.length;i+=4){
+             const r=d[i], g=d[i+1], b=d[i+2];
+             const maxC=r>g?(r>b?r:b):(g>b?g:b);
+             const minC=r<g?(r<b?r:b):(g<b?g:b);
+             if(maxC-minC<=24){
+               if(minC>=226){
+                 d[i]=255; d[i+1]=255; d[i+2]=255;
+               }else if(minC>=208){
+                 const t=(minC-208)/18;
+                 d[i]=Math.round(r+(255-r)*t);
+                 d[i+1]=Math.round(g+(255-g)*t);
+                 d[i+2]=Math.round(b+(255-b)*t);
+               }
              }
            }
+           actx.putImageData(img,0,0);
+           if(ac.style.display!=='block'){ac.style.display='block';av.style.opacity='0'}
          }
-         actx.putImageData(img,0,0);
-         if(ac.style.display!=='block'){ac.style.display='block';av.style.opacity='0'}
+       }catch(e){
+         active=false;
+         ac.style.display='none';
+         av.style.opacity='1';
+         acceptedRaf=null;
+         return;
        }
-     }catch(e){
-       active=false;
-       ac.style.display='none';
-       av.style.opacity='1';
-       acceptedRaf=null;
-       return;
-     }
+       acceptedRaf=requestAnimationFrame(drawWhiteFrame);
+     };
      acceptedRaf=requestAnimationFrame(drawWhiteFrame);
-   };
-   acceptedRaf=requestAnimationFrame(drawWhiteFrame);
- })();
+   })();
+ }
 
  let sec=30;
  const timerEl=document.getElementById("timerEl");
@@ -2139,7 +2694,7 @@ ${getFeedbackModalMarkup()}
  dtTimer=setInterval(updateDT,1000);
 
  const brownBox=document.querySelector(".brown-box");
- if(brownBox){
+ if(brownBox && !isWarning){
    const savedColor=getMessAccentColor();
    if(savedColor) brownBox.style.backgroundColor=savedColor;
  }
@@ -3221,6 +3776,7 @@ function initInstallBar(){
 
 profile=getProfile();
 getMessAccentColor();
+hydrateMealConsumptionStore();
 if(!profile){
   showForm(true);
 }else{
@@ -3231,8 +3787,8 @@ if(!profile){
   try{savedRoute=sessionStorage.getItem('lpuSplashDone')?(sessionStorage.getItem('lpuCurrentRoute')||''):''}catch(e){}
   const bootRoute=hashRoute||savedRoute;
   if(activePass || bootRoute==='pass'){
-    if(activePass && activePass.meal) selectedMeal=activePass.meal;
-    showPass(true);
+    if(activePass && (activePass.mealType||activePass.meal)) selectedMeal=normalizeMealType(activePass.mealType||activePass.meal);
+    showPass(true,false,activePass?{passStatus:activePass.passStatus,restricted:!!activePass.restricted,duplicate:!!activePass.duplicate,mealType:activePass.mealType||activePass.meal,mealDate:activePass.mealDate,sessionSlot:activePass.sessionSlot}:undefined);
   }else if(bootRoute){
     lpuInfoShown=true;
     try{sessionStorage.setItem('lpuSplashDone','1');sessionStorage.setItem('lpuInfoShown','1')}catch(e){}
