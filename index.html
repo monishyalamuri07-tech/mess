@@ -16,8 +16,9 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:ital,wght@0,300;0,400;0,500;0,600;0,700;0,800;1,400&family=Poppins:wght@400;500;600;700&family=Roboto:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
-*{box-sizing:border-box}
-html,body{margin:0;padding:0;background:var(--lpu-main-bg);font-family:'Montserrat','Poppins',-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;color:var(--lpu-text);overflow-x:hidden;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale}
+*{box-sizing:border-box;-webkit-user-select:none!important;user-select:none!important;-webkit-touch-callout:none!important;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;padding:0;background:var(--lpu-main-bg);font-family:'Montserrat','Poppins',-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;color:var(--lpu-text);overflow-x:hidden;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;-webkit-user-select:none!important;user-select:none!important;-webkit-touch-callout:none!important}
+input,textarea,[contenteditable="true"]{-webkit-user-select:text!important;user-select:text!important;-webkit-touch-callout:default}
 body{min-height:100dvh}
 button,input{font:inherit}
 .app{width:100%;max-width:430px;min-height:100dvh;margin:0 auto;background:var(--lpu-main-bg);position:relative}
@@ -286,7 +287,7 @@ button,input{font:inherit}
     box-shadow:0 8px 18px rgba(0,0,0,0.12), inset 0 2px 6px rgba(255,255,255,0.6);
 }
 .content{
-    padding:20px 18px 18px;
+    padding:32px 18px 18px;
 }
 .profile-row{
     display:flex;
@@ -2860,7 +2861,7 @@ function openLpuProfileWithLoader(){
     openLpuProfile(true);
   });
 }
-function openLpuProfile(skipHistory){
+function openLpuProfile(skipHistory,noticeMsg){
   cancelLpuProfileLoader();
   resetProfileTapCounters(false);
   closeLpuDrawer(true);
@@ -2912,8 +2913,9 @@ function openLpuProfile(skipHistory){
         </div>
       </div>
       <div class="lpu-prof-card">
-        <div class="lpu-prof-sec-title" id="hostelDetailsHeading" onclick="onLpuHostelDetailsTap()" style="-webkit-tap-highlight-color:transparent">Hostel Details</div>
+        <div class="lpu-prof-sec-title" id="hostelDetailsHeading" onclick="onLpuHostelDetailsTap()" style="touch-action:manipulation;user-select:none;-webkit-user-select:none;cursor:pointer;-webkit-tap-highlight-color:transparent">Hostel Details</div>
         <div class="lpu-prof-block">
+          ${noticeMsg?`<div id="lpuProfileSavedBanner" style="margin-bottom:10px;padding:8px 12px;border-radius:8px;background:#eaf7ea;border:1px solid #8fd18f;color:#1b5e20;font-size:13px;font-weight:600">${esc(noticeMsg)}</div>`:''}
           <div class="lpu-prof-row"><strong>Hostel</strong><span>${esc(cleanProfileField(profile.hostel))}</span></div>
           <div class="lpu-prof-row"><strong>Warden</strong><span>${esc(wardenInfo)}</span></div>
           <div class="lpu-prof-row"><strong>Allocated Mess</strong><span>${esc(cleanProfileField(profile.mess))}</span></div>
@@ -2950,7 +2952,10 @@ function resetProfileTapCounters(preserveHostelUnlock){
   if(lpuAvatarTapTimer){clearTimeout(lpuAvatarTapTimer);lpuAvatarTapTimer=null;}
   lpuHostelTapCount=0;
   if(lpuHostelTapTimer){clearTimeout(lpuHostelTapTimer);lpuHostelTapTimer=null;}
-  if(!preserveHostelUnlock) hostelEditUnlocked=false;
+  if(!preserveHostelUnlock){
+    hostelEditUnlocked=false;
+    try{sessionStorage.removeItem('lpuHostelEditUnlocked')}catch(e){}
+  }
 }
 function onLpuProfileAvatarTap(){
   lpuAvatarTapCount++;
@@ -2960,7 +2965,7 @@ function onLpuProfileAvatarTap(){
     lpuAvatarTapTimer=null;
     openLpuProfileEditor(false,{hostelOnly:false});
   }else{
-    lpuAvatarTapTimer=setTimeout(()=>{lpuAvatarTapCount=0;},2500);
+    lpuAvatarTapTimer=setTimeout(()=>{lpuAvatarTapCount=0;},3000);
   }
 }
 function onLpuHostelDetailsTap(){
@@ -2970,16 +2975,21 @@ function onLpuHostelDetailsTap(){
     lpuHostelTapCount=0;
     lpuHostelTapTimer=null;
     hostelEditUnlocked=true;
+    try{sessionStorage.setItem('lpuHostelEditUnlocked','1')}catch(e){}
     openLpuProfileEditor(false,{hostelOnly:true});
   }else{
-    lpuHostelTapTimer=setTimeout(()=>{lpuHostelTapCount=0;},2500);
+    lpuHostelTapTimer=setTimeout(()=>{lpuHostelTapCount=0;},4000);
   }
 }
 function openLpuProfileEditor(skipHistory,opts){
   cancelLpuProfileLoader();
   closeLpuDrawer(true);
-  const hostelOnly=!!(opts&&opts.hostelOnly);
-  const allowHostelEdit=hostelOnly||hostelEditUnlocked;
+  let sessionUnlocked=false;
+  try{sessionUnlocked=sessionStorage.getItem('lpuHostelEditUnlocked')==='1'}catch(e){}
+  const hostelOnly=!!((opts&&opts.hostelOnly)||(sessionUnlocked&&!opts));
+  const allowHostelEdit=hostelOnly||hostelEditUnlocked||sessionUnlocked;
+  hostelEditUnlocked=allowHostelEdit;
+  if(allowHostelEdit){try{sessionStorage.setItem('lpuHostelEditUnlocked','1')}catch(e){}}
   resetProfileTapCounters(allowHostelEdit);
   const cur=getProfile();
   const fp=parseParentContact(cur.father);
@@ -3007,17 +3017,13 @@ function openLpuProfileEditor(skipHistory,opts){
   const customGenderOpt=(genderVal && !stdGenderOpts.includes(genderVal))?`<option value="${esc(genderVal)}" selected>${esc(genderVal)}</option>`:'';
   const basicRO=hostelOnly?' readonly disabled style="background:#f3f3f3;color:#666"':'';
   const hostelRO=allowHostelEdit?'':' readonly disabled style="background:#f3f3f3;color:#666"';
-  openLpuSubpage('Update Profile',`
-    <div style="padding:14px 14px 26px">
-      <div class="lpu-card-box" style="margin-bottom:14px">
-        <div style="text-align:center;margin-bottom:12px">
-          <div class="lpu-drawer-avatar" style="width:92px;height:92px;margin-bottom:10px;border:2px solid var(--lpu-border)">
-            <img id="lpePhotoPreview" src="${cur.photo||DEFAULT_PHOTO}" alt="Profile Photo" onerror="this.src=DEFAULT_PHOTO">
-          </div>
-          <div style="font-size:15px;font-weight:700;color:var(--lpu-text);margin-bottom:8px">${esc(cur.name)}</div>
-          ${hostelOnly?'':`<button type="button" onclick="document.getElementById('lpePhotoInput').click()" style="display:inline-block;padding:8px 16px;border:0;border-radius:10px;background:var(--lpu-grad-label);color:var(--lpu-text);font-size:13px;font-weight:600;cursor:pointer">Upload Photo</button>
-          <input id="lpePhotoInput" type="file" accept="image/*" style="position:absolute;width:1px;height:1px;opacity:0;overflow:hidden;pointer-events:none">`}
-        </div>
+  const hostelBlock=`
+        <div id="lpeHostelSection" style="margin:${hostelOnly?'0':'14px'} 0 8px;${hostelOnly?'':'padding-top:12px;border-top:1px solid var(--lpu-border);'}font-size:13px;font-weight:700;color:${allowHostelEdit?'var(--lpu-nav-active)':'var(--lpu-muted)'}">${allowHostelEdit?'Hostel Details (Unlocked)':'Hostel Details (Read-Only)'}</div>
+        <div class="field"><label for="lpeHostel">Hostel</label><input id="lpeHostel" type="text" value="${esc(hostelVal)}"${hostelRO}></div>
+        <div class="field"><label for="lpeWarden">Warden</label><input id="lpeWarden" type="text" value="${esc(wardenVal)}"${hostelRO}></div>
+        <div class="field"><label for="lpeAllocatedMess">Allocated Mess</label><input id="lpeAllocatedMess" type="text" value="${esc(messVal)}"${hostelRO}></div>`;
+  const basicAndAcademicBlock=`
+        <div style="${hostelOnly?'margin:14px 0 8px;padding-top:12px;border-top:1px solid var(--lpu-border);font-size:12.5px;font-weight:600;color:var(--lpu-muted)':''}">${hostelOnly?'Basic &amp; Academic Details (Read-Only)':''}</div>
         <div class="field"><label for="lpeName">Student Name (University Record)</label><input id="lpeName" type="text" value="${esc(cur.name)}" readonly disabled style="background:#f3f3f3;color:#666"></div>
         <div class="field"><label for="lpeId">Registration Number / ID</label><input id="lpeId" type="text" value="${esc(cur.id)}"${basicRO}></div>
         <div class="field"><label for="lpeFatherName">Father's Name</label><input id="lpeFatherName" type="text" value="${esc(fName)}"${basicRO}></div>
@@ -3035,21 +3041,28 @@ function openLpuProfileEditor(skipHistory,opts){
         <div class="field"><label>Admission Session</label><input type="text" value="${esc(admSession)}" readonly disabled style="background:#f3f3f3;color:#666"></div>
         <div class="field"><label>Batch</label><input type="text" value="${esc(batchYear)}" readonly disabled style="background:#f3f3f3;color:#666"></div>
         <div class="field"><label>Section</label><input type="text" value="${esc(sectionCode)}" readonly disabled style="background:#f3f3f3;color:#666"></div>
-        <div class="field"><label>TPC</label><input type="text" value="${esc(tpcInfo)}" readonly disabled style="background:#f3f3f3;color:#666"></div>
-        <div id="lpeHostelSection" style="margin:14px 0 8px;padding-top:12px;border-top:1px solid var(--lpu-border);font-size:12.5px;font-weight:600;color:${allowHostelEdit?'var(--lpu-nav-active)':'var(--lpu-muted)'}">${allowHostelEdit?'Hostel Details (Unlocked)':'Hostel Details (Read-Only)'}</div>
-        <div class="field"><label for="lpeHostel">Hostel</label><input id="lpeHostel" type="text" value="${esc(hostelVal)}"${hostelRO}></div>
-        <div class="field"><label for="lpeWarden">Warden</label><input id="lpeWarden" type="text" value="${esc(wardenVal)}"${hostelRO}></div>
-        <div class="field"><label for="lpeAllocatedMess">Allocated Mess</label><input id="lpeAllocatedMess" type="text" value="${esc(messVal)}"${hostelRO}></div>
+        <div class="field"><label>TPC</label><input type="text" value="${esc(tpcInfo)}" readonly disabled style="background:#f3f3f3;color:#666"></div>`;
+  const actionButtons=`
+        <div id="lpeFormError" style="display:none;margin:8px 0;padding:8px 12px;border-radius:8px;background:#fdecea;border:1px solid #f5b5b0;color:#b71c1c;font-size:13px;font-weight:500"></div>
         <div style="display:flex;gap:10px;margin-top:10px">
           <button type="button" id="lpeCancelBtn" style="flex:1;height:46px;border:1px solid var(--lpu-border);border-radius:12px;background:var(--lpu-white);color:var(--lpu-text);font-size:14.5px;font-weight:600;cursor:pointer">Cancel</button>
           <button type="button" id="lpeSaveBtn" class="lpu-grad-btn" style="flex:1.4;height:46px;margin-top:0;font-size:14.5px">Save Profile</button>
+        </div>`;
+  openLpuSubpage('Update Profile',`
+    <div style="padding:14px 14px 26px">
+      <div class="lpu-card-box" style="margin-bottom:14px">
+        <div style="text-align:center;margin-bottom:12px">
+          <div class="lpu-drawer-avatar" style="width:92px;height:92px;margin-bottom:10px;border:2px solid var(--lpu-border)">
+            <img id="lpePhotoPreview" src="${cur.photo||DEFAULT_PHOTO}" alt="Profile Photo" onerror="this.src=DEFAULT_PHOTO">
+          </div>
+          <div style="font-size:15px;font-weight:700;color:var(--lpu-text);margin-bottom:8px">${esc(cur.name)}</div>
+          ${hostelOnly?'':`<button type="button" onclick="document.getElementById('lpePhotoInput').click()" style="display:inline-block;padding:8px 16px;border:0;border-radius:10px;background:var(--lpu-grad-label);color:var(--lpu-text);font-size:13px;font-weight:600;cursor:pointer">Upload Photo</button>
+          <input id="lpePhotoInput" type="file" accept="image/*" style="position:absolute;width:1px;height:1px;opacity:0;overflow:hidden;pointer-events:none">`}
         </div>
+        ${hostelOnly?(hostelBlock+actionButtons+basicAndAcademicBlock):(basicAndAcademicBlock+hostelBlock+actionButtons)}
       </div>
     </div>`,'','lpu-profile-edit',skipHistory);
-  if(hostelOnly){
-    const hs=document.getElementById('lpeHostelSection');
-    if(hs && typeof hs.scrollIntoView==='function') hs.scrollIntoView({block:'start'});
-  }
+  const errEl=document.getElementById('lpeFormError');
   const fileEl=document.getElementById('lpePhotoInput');
   const prevImg=document.getElementById('lpePhotoPreview');
   const cancelBtn=document.getElementById('lpeCancelBtn');
@@ -3075,6 +3088,7 @@ function openLpuProfileEditor(skipHistory,opts){
   if(cancelBtn) cancelBtn.onclick=()=>{resetProfileTapCounters(false);navigateBack(()=>openLpuProfile(true));};
   if(saveBtn){
     saveBtn.onclick=async()=>{
+      if(errEl) errEl.style.display='none';
       if(lpePhotoTask) await lpePhotoTask;
       const latest=getProfile();
       const updated={...latest};
@@ -3108,7 +3122,7 @@ function openLpuProfileEditor(skipHistory,opts){
         const nextWarden=(document.getElementById('lpeWarden')?.value??'').trim();
         const nextMess=(document.getElementById('lpeAllocatedMess')?.value??'').trim();
         if(!nextHostel || !nextWarden || !nextMess){
-          alert('Hostel, Warden, and Allocated Mess cannot be empty.');
+          if(errEl){errEl.textContent='Hostel, Warden, and Allocated Mess cannot be empty.';errEl.style.display='block';}
           return;
         }
         updated.hostel=nextHostel;
@@ -3118,7 +3132,10 @@ function openLpuProfileEditor(skipHistory,opts){
       if(saveProfile(updated)){
         resetProfileTapCounters(false);
         setAppRoute('profile',{replace:true});
-        openLpuProfile(true);
+        openLpuProfile(true,allowHostelEdit?'Hostel Details updated successfully.':'Profile updated successfully.');
+      }else if(errEl){
+        errEl.textContent='Failed to persist profile changes to storage.';
+        errEl.style.display='block';
       }
     };
   }
@@ -3275,6 +3292,20 @@ if('serviceWorker' in navigator){
   });
 }
 window.addEventListener('pagehide',stopCamera);
+
+if(!window.__lpuSelectionGuardBound){
+  window.__lpuSelectionGuardBound=true;
+  const isEditableTarget=t=>{
+    const el=(t&&t.nodeType===3)?t.parentElement:t;
+    return Boolean(el&&typeof el.closest==='function'&&el.closest('input, textarea, [contenteditable="true"]'));
+  };
+  document.addEventListener('contextmenu',event=>{
+    if(!isEditableTarget(event.target)) event.preventDefault();
+  });
+  document.addEventListener('selectstart',event=>{
+    if(!isEditableTarget(event.target)) event.preventDefault();
+  });
+}
 
 
 </script>
