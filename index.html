@@ -1056,6 +1056,7 @@ function normalizeAccentColor(raw){
 }
 const MEAL_TYPES=['Breakfast','Lunch','Dinner'];
 const IST_TIMEZONE='Asia/Kolkata';
+const SECOND_SCAN_RULE_START_MINUTES=7*60+30;
 const MEAL_SCHEDULE_IST={
   Breakfast:{startMinutes:0,endMinutes:9*60+29,endExclusiveMinutes:9*60+30,label:'Breakfast'},
   Lunch:{startMinutes:12*60,endMinutes:15*60+30,label:'Lunch'},
@@ -1319,6 +1320,20 @@ async function validateAndConsumeMeal({studentId,mealType,mealDate,sessionSlot,n
       restricted:true,
       alreadyTaken:false,
       message:getRestrictedMealMessage(normalizedMeal),
+      mealType:normalizedMeal,
+      mealDate:dateKey,
+      sessionSlot:slotKey,
+      istMinutes:session.istMinutes,
+      timezone:IST_TIMEZONE,
+      record:null
+    };
+  }
+  if(session.istMinutes<SECOND_SCAN_RULE_START_MINUTES){
+    return {
+      status:'approved',
+      restricted:false,
+      alreadyTaken:false,
+      message:'Meal Approved',
       mealType:normalizedMeal,
       mealDate:dateKey,
       sessionSlot:slotKey,
@@ -2515,6 +2530,8 @@ function showPass(skipHistory,replaceFromScanner,passOptions){
    passStatus=activePass.restricted?'restricted':(activePass.duplicate?'duplicate':'approved');
  }else if(!fallbackSession.allowedNow){
    passStatus='restricted';
+ }else if(fallbackSession.istMinutes<SECOND_SCAN_RULE_START_MINUTES){
+   passStatus='approved';
  }else{
    const localMap=readMealConsumptionLocal();
    const id=buildMealRecordId(profile&&profile.id,normalizedMeal,mealDate,sessionSlot);
