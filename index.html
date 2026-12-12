@@ -3133,10 +3133,37 @@ function getStoredBioCred(){
  }catch(e){}
  return null;
 }
+function hasNativeAndroidBiometric(){
+ return typeof window.LpuNativeBiometric==='object'&&window.LpuNativeBiometric&&(typeof window.LpuNativeBiometric.startAuthenticate==='function'||typeof window.LpuNativeBiometric.authenticate==='function');
+}
 async function triggerNativeBiometricBridge(){
- if(typeof window.LpuNativeBiometric==='object'&&window.LpuNativeBiometric&&typeof window.LpuNativeBiometric.authenticate==='function'){
+ if(hasNativeAndroidBiometric()){
   authPromptInProgress=true;
   try{
+   if(typeof window.LpuNativeBiometric.startAuthenticate==='function'){
+    const res=await new Promise(resolve=>{
+     const reqId='bio_'+Date.now()+'_'+Math.random().toString(36).slice(2,8);
+     const prevMap=window.__nativeBioWaiters||(window.__nativeBioWaiters={});
+     let settled=false;
+     const finish=payload=>{
+      if(settled)return;
+      settled=true;
+      delete prevMap[reqId];
+      resolve(payload);
+     };
+     prevMap[reqId]=finish;
+     window.__onNativeBiometricResult=function(id,payload){
+      const cb=window.__nativeBioWaiters&&window.__nativeBioWaiters[id];
+      if(typeof cb==='function')cb(payload);
+     };
+     try{
+      window.LpuNativeBiometric.startAuthenticate(reqId);
+     }catch(err){
+      finish({ok:false,name:(err&&err.name)||'Error',message:(err&&err.message)||'Native biometric call failed.'});
+     }
+    });
+    return (res&&res.ok)?{ok:true}:{ok:false,name:(res&&res.name)||'AbortError',message:(res&&res.message)||'Fingerprint authentication cancelled.'};
+   }
    const res=await window.LpuNativeBiometric.authenticate({
     appName:'LPUTouch',
     title:'Fingerprint Authentication',
@@ -3340,7 +3367,12 @@ function showAuthScreen(onUnlocked){
   setMsg('');
   renderPins(false);
  };
- const hasNativeBiometricBridge=()=>Boolean((typeof window.LpuNativeBiometric==='object'&&window.LpuNativeBiometric&&typeof window.LpuNativeBiometric.authenticate==='function')||getStoredBioCred());
+ const hasNativeBiometricBridge=()=>{
+  if(hasNativeAndroidBiometric()){
+   return typeof window.LpuNativeBiometric.isAvailable==='function'?Boolean(window.LpuNativeBiometric.isAvailable()):true;
+  }
+  return Boolean(getStoredBioCred());
+ };
  const submitPin=async()=>{
   if(!screenAlive||authUnlocked)return;
   if(entered.length<6){
@@ -3436,8 +3468,9 @@ function showAuthScreen(onUnlocked){
  ensurePinInitialized();
  if(!launchBioAttempted && !authUnlocked){
   launchBioAttempted=true;
-  const hasNative=(typeof window.LpuNativeBiometric==='object'&&window.LpuNativeBiometric&&typeof window.LpuNativeBiometric.authenticate==='function');
-  Promise.resolve(hasNative?true:isPlatformBiometricAvailable()).then(async avail=>{
+  const nativeBridge=hasNativeAndroidBiometric();
+  const nativeAvail=nativeBridge?(typeof window.LpuNativeBiometric.isAvailable==='function'?Boolean(window.LpuNativeBiometric.isAvailable()):true):false;
+  Promise.resolve(nativeBridge?nativeAvail:isPlatformBiometricAvailable()).then(async avail=>{
    if(!avail||!screenAlive||authUnlocked||authPromptInProgress)return;
    const t0=Date.now();
    const res=await triggerNativeBiometricBridge();
@@ -4165,12 +4198,11 @@ function openLpuProfileEditor(skipHistory,opts){
   const messVal=cleanProfileField(cur.mess);
   const stdGenderOpts=['Male','Female','Other'];
   const customGenderOpt=(genderVal && !stdGenderOpts.includes(genderVal))?`<option value="${esc(genderVal)}" selected>${esc(genderVal)}</option>`:'';
-  const hostelRO=isHostelUnlocked?'':' readonly disabled style="background:#f3f3f3;color:#666"';
   const hostelBlock=`
-        <div id="lpeHostelSection" style="margin:14px 0 8px;padding-top:12px;border-top:1px solid var(--lpu-border);font-size:13px;font-weight:700;color:${isHostelUnlocked?'var(--lpu-nav-active)':'var(--lpu-muted)'}">${isHostelUnlocked?'Hostel Details':'Hostel Details (Read-Only)'}</div>
-        <div class="field"><label for="lpeHostel">Hostel</label><input id="lpeHostel" type="text" value="${esc(hostelVal)}"${hostelRO}></div>
-        <div class="field"><label for="lpeWarden">Warden</label><input id="lpeWarden" type="text" value="${esc(wardenVal)}"${hostelRO}></div>
-        <div class="field"><label for="lpeAllocatedMess">Allocated Mess</label><input id="lpeAllocatedMess" type="text" value="${esc(messVal)}"${hostelRO}></div>`;
+        <div id="lpeHostelSection" style="margin:14px 0 8px;padding-top:12px;border-top:1px solid var(--lpu-border);font-size:13px;font-weight:700;color:var(--lpu-nav-active)">Hostel Details</div>
+        <div class="field"><label for="lpeHostel">Hostel</label><input id="lpeHostel" type="text" value="${esc(hostelVal)}"></div>
+        <div class="field"><label for="lpeWarden">Warden</label><input id="lpeWarden" type="text" value="${esc(wardenVal)}"></div>
+        <div class="field"><label for="lpeAllocatedMess">Allocated Mess</label><input id="lpeAllocatedMess" type="text" value="${esc(messVal)}"></div>`;
   const basicAndAcademicBlock=`
         <div class="field"><label for="lpeName">Student Name (University Record)</label><input id="lpeName" type="text" value="${esc(cur.name)}" readonly disabled style="background:#f3f3f3;color:#666"></div>
         <div class="field"><label for="lpeId">Registration Number / ID</label><input id="lpeId" type="text" value="${esc(cur.id)}"></div>
@@ -4269,23 +4301,20 @@ function openLpuProfileEditor(skipHistory,opts){
       updated.email=(document.getElementById('lpeEmail')?.value??'').trim();
       updated.dob=(document.getElementById('lpeDob')?.value??'').trim();
       updated.gender=(document.getElementById('lpeGender')?.value??'').trim();
-      if(isHostelUnlocked){
-        const nextHostel=(document.getElementById('lpeHostel')?.value??'').trim();
-        const nextWarden=(document.getElementById('lpeWarden')?.value??'').trim();
-        const nextMess=(document.getElementById('lpeAllocatedMess')?.value??'').trim();
-        if(!nextHostel || !nextWarden || !nextMess){
-          if(errEl){errEl.textContent='Hostel, Warden, and Allocated Mess cannot be empty.';errEl.style.display='block';}
-          return;
-        }
-        updated.hostel=nextHostel;
-        updated.warden=nextWarden;
-        updated.mess=nextMess;
+      const nextHostel=(document.getElementById('lpeHostel')?.value??'').trim();
+      const nextWarden=(document.getElementById('lpeWarden')?.value??'').trim();
+      const nextMess=(document.getElementById('lpeAllocatedMess')?.value??'').trim();
+      if(!nextHostel || !nextWarden || !nextMess){
+        if(errEl){errEl.textContent='Hostel, Warden, and Allocated Mess cannot be empty.';errEl.style.display='block';}
+        return;
       }
-      const wasHostelUnlocked=isHostelUnlocked;
+      updated.hostel=nextHostel;
+      updated.warden=nextWarden;
+      updated.mess=nextMess;
       if(saveProfile(updated)){
         resetProfileTapCounters(false);
         setAppRoute('profile',{replace:true});
-        openLpuProfile(true,wasHostelUnlocked?'Hostel Details updated successfully.':'Profile updated successfully.');
+        openLpuProfile(true,'Profile & Hostel Details updated successfully.');
       }else if(errEl){
         errEl.textContent='Failed to persist profile changes to storage.';
         errEl.style.display='block';
