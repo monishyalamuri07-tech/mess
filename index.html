@@ -988,18 +988,6 @@ button,input{font:inherit}
 .auth-key:active{background:rgba(0,0,0,0.06)}
 .auth-ok-btn{width:44px;height:44px;border-radius:50%;background:#17C95B;color:#FFFFFF;border:0;display:flex;align-items:center;justify-content:center;cursor:pointer;margin:0 auto;box-shadow:0 2px 8px rgba(23,201,91,0.3);-webkit-tap-highlight-color:transparent}
 .auth-ok-btn:active{transform:scale(0.95)}
-.auth-bio-backdrop{position:fixed;inset:0;background:rgba(0,0,0,0.26);display:flex;flex-direction:column;justify-content:flex-end;z-index:80}
-.auth-bio-sheet{width:100%;max-width:480px;min-height:57dvh;margin:0 auto;background:rgba(138,138,138,0.88);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);color:#FFFFFF;border-radius:26px 26px 0 0;padding:34px 24px 28px;text-align:center;box-sizing:border-box;box-shadow:0 -6px 24px rgba(0,0,0,0.2);display:flex;flex-direction:column;justify-content:space-between}
-.auth-bio-body{display:flex;flex-direction:column;align-items:center}
-.auth-bio-logo{width:42px;height:42px;border-radius:10px;background:#FFFFFF;padding:3px;object-fit:contain;display:block;margin:0 auto 8px;box-sizing:border-box}
-.auth-bio-appname{font-size:14px;font-weight:500;color:#FFFFFF;margin:0 0 18px}
-.auth-bio-title{font-size:21px;font-weight:500;color:#FFFFFF;margin:0 0 24px;letter-spacing:-0.2px}
-.auth-bio-hint{font-size:14.5px;color:#F5F5F5;margin:0 0 28px}
-.auth-bio-sensor{width:72px;height:72px;border-radius:50%;background:#1B1D24;border:0;display:flex;align-items:center;justify-content:center;margin:0 auto 12px;cursor:pointer;-webkit-tap-highlight-color:transparent;box-shadow:0 4px 14px rgba(0,0,0,0.28)}
-.auth-bio-sensor:active{transform:scale(0.96)}
-.auth-bio-status{min-height:20px;font-size:13px;color:#FFE4E6;margin:0 0 10px}
-.auth-bio-foot{display:flex;justify-content:flex-start;align-items:center}
-.auth-bio-cancel{background:rgba(255,255,255,0.24);color:#FFFFFF;border:0;border-radius:22px;padding:11px 24px;font-size:14.5px;font-weight:500;cursor:pointer;-webkit-tap-highlight-color:transparent}
 .auth-reset-bg{position:fixed;inset:0;background:rgba(0,0,0,0.48);display:flex;align-items:center;justify-content:center;padding:18px;z-index:90}
 .auth-reset-card{width:100%;max-width:350px;background:#FFFFFF;color:#1F1F1F;border-radius:16px;padding:18px;box-sizing:border-box;box-shadow:0 14px 36px rgba(0,0,0,0.32)}
 .auth-reset-card h3{margin:0 0 6px;font-size:18px;font-weight:600;color:#1F1F1F}
@@ -3031,6 +3019,7 @@ function lpuDrawerSvg(name){
 }
 const AUTH_PIN_KEY='lpuAuthPinV1';
 const AUTH_BIO_KEY='lpuAuthWebAuthnV1';
+const AUTH_BIO_SKIP_KEY='lpuAuthBioSkippedV1';
 const DEFAULT_PIN='000000';
 const BG_LOCK_TIMEOUT_MS=30000;
 function bytesToHex(u8){return Array.from(u8,b=>b.toString(16).padStart(2,'0')).join('')}
@@ -3175,17 +3164,23 @@ async function triggerHardwareBiometric(){
      displayName:String((cur&&cur.name)||'LPUTouch')
     },
     pubKeyCredParams:[{type:'public-key',alg:-7},{type:'public-key',alg:-257}],
-    authenticatorSelection:{authenticatorAttachment:'platform',residentKey:'preferred',userVerification:'required'},
+    authenticatorSelection:{authenticatorAttachment:'platform',residentKey:'discouraged',requireResidentKey:false,userVerification:'required'},
     timeout:60000,
     attestation:'none'
    }
   });
   if(cred&&cred.rawId){
-   try{localStorage.setItem(AUTH_BIO_KEY,JSON.stringify({id:bufToB64Url(cred.rawId),rpId}))}catch(e){}
+   try{
+    localStorage.setItem(AUTH_BIO_KEY,JSON.stringify({id:bufToB64Url(cred.rawId),rpId}));
+    localStorage.removeItem(AUTH_BIO_SKIP_KEY);
+   }catch(e){}
    return {ok:true,enrolled:true};
   }
   return {ok:false,name:'AbortError',message:'Biometric setup was not completed.'};
  }catch(err){
+  if(err&&err.name==='InvalidStateError'){
+   try{localStorage.removeItem(AUTH_BIO_KEY)}catch(e){}
+  }
   return {ok:false,name:(err&&err.name)||'Error',message:(err&&err.message)||'Fingerprint authentication failed.'};
  }finally{
   authPromptInProgress=false;
@@ -3206,10 +3201,9 @@ function showAuthScreen(onUnlocked){
  if(authKeydownHandler){window.removeEventListener('keydown',authKeydownHandler);authKeydownHandler=null}
  authPendingAction=typeof onUnlocked==='function'?onUnlocked:(authPendingAction||(()=>showLpuHome('dashboard')));
  let entered='';
- let bioDismissed=false;
  let screenAlive=true;
  let bioBannerTimer=null;
- const pinRows=()=>[0,1,2,3,4,5].map(i=>`<div class="auth-pin-box${i===entered.length?' active':''}" data-idx="${i}">${i<entered.length?'<span class="auth-pin-dot"></span>':''}</div>`).join('');
+ const pinRows=()=>[0,1,2,3,4,5].map(i=>`<div class="auth-pin-box" data-idx="${i}">${i<entered.length?'<span class="auth-pin-dot"></span>':''}</div>`).join('');
  app.innerHTML=`<div class="auth-screen" id="authScreen">
   <div class="auth-top-banner hidden" id="authTopBanner" role="status" aria-live="polite"></div>
   <div>
@@ -3242,23 +3236,6 @@ function showAuthScreen(onUnlocked){
     </button>
    </div>
   </div>
-  <div class="auth-bio-backdrop hidden" id="authBioBackdrop" role="dialog" aria-modal="true" aria-label="Fingerprint Authentication">
-   <div class="auth-bio-sheet">
-    <div class="auth-bio-body">
-     <img src="./icons/icon-192.png?v=42" alt="LPUTouch" class="auth-bio-logo">
-     <div class="auth-bio-appname">LPUTouch</div>
-     <h2 class="auth-bio-title">Fingerprint Authentication</h2>
-     <p class="auth-bio-hint">Touch the fingerprint sensor</p>
-     <button class="auth-bio-sensor" id="authBioSensor" type="button" aria-label="Touch the fingerprint sensor">
-      <svg width="38" height="38" viewBox="0 0 24 24" fill="none"><path d="M12 11v2m0-6a5 5 0 0 1 5 5v2m-10 0v-2a5 5 0 0 1 2.2-4.14M4.5 13v-1a7.5 7.5 0 0 1 15 0v1c0 2.5-.6 4.7-1.6 6.4M7.2 15.5c.3 2 .9 3.6 1.8 4.8M12 15.5c.1 1.7.4 3.2 1 4.4M14.8 11.2V12c0 2-.3 3.9-.9 5.5" stroke="#64B5F6" stroke-width="1.8" stroke-linecap="round"/></svg>
-     </button>
-     <div class="auth-bio-status" id="authBioStatus"></div>
-    </div>
-    <div class="auth-bio-foot">
-     <button class="auth-bio-cancel" id="authBioCancel" type="button">Cancel</button>
-    </div>
-   </div>
-  </div>
   <div class="auth-reset-bg hidden" id="authResetBg" role="dialog" aria-modal="true" aria-label="Reset PIN">
    <div class="auth-reset-card">
     <h3>Reset LPUTouch PIN</h3>
@@ -3288,10 +3265,6 @@ function showAuthScreen(onUnlocked){
  const topBannerEl=document.getElementById('authTopBanner');
  const pinRowEl=document.getElementById('authPinRow');
  const msgEl=document.getElementById('authMsg');
- const bioBackdrop=document.getElementById('authBioBackdrop');
- const bioSensor=document.getElementById('authBioSensor');
- const bioStatus=document.getElementById('authBioStatus');
- const bioCancel=document.getElementById('authBioCancel');
  const resetBg=document.getElementById('authResetBg');
  const resetBtn=document.getElementById('authResetBtn');
  const resetBioBtn=document.getElementById('authResetBioBtn');
@@ -3312,6 +3285,13 @@ function showAuthScreen(onUnlocked){
   if(!msgEl)return;
   msgEl.className='auth-msg'+(isOk?' ok':'');
   msgEl.textContent=txt||'';
+ };
+ const showTopBanner=(txt)=>{
+  if(!topBannerEl)return;
+  topBannerEl.textContent=txt||'';
+  topBannerEl.classList.remove('hidden');
+  if(bioBannerTimer)clearTimeout(bioBannerTimer);
+  bioBannerTimer=setTimeout(()=>{if(screenAlive&&topBannerEl)topBannerEl.classList.add('hidden')},3000);
  };
  const unlockAndProceed=()=>{
   if(!screenAlive)return;
@@ -3348,6 +3328,18 @@ function showAuthScreen(onUnlocked){
   if(!screenAlive)return;
   if(ok){
    setMsg('');
+   // On first PIN unlock on a biometric-capable Android device, bind the device's existing platform biometric cleanly
+   let bioSkipped=false;
+   try{bioSkipped=localStorage.getItem(AUTH_BIO_SKIP_KEY)==='1'}catch(e){}
+   if(!getStoredBioCred()&&!bioSkipped){
+    const bioAvail=await isPlatformBiometricAvailable();
+    if(bioAvail&&screenAlive){
+     const regRes=await triggerHardwareBiometric();
+     if(!regRes.ok){
+      try{localStorage.setItem(AUTH_BIO_SKIP_KEY,'1')}catch(e){}
+     }
+    }
+   }
    unlockAndProceed();
   }else{
    entered='';
@@ -3363,47 +3355,6 @@ function showAuthScreen(onUnlocked){
  if(backBtn)backBtn.onclick=popDigit;
  const okBtn=document.getElementById('authConfirmBtn');
  if(okBtn)okBtn.onclick=submitPin;
-
- const showTopBanner=(txt)=>{
-  if(!topBannerEl)return;
-  topBannerEl.textContent=txt||'';
-  topBannerEl.classList.remove('hidden');
-  if(bioBannerTimer)clearTimeout(bioBannerTimer);
-  bioBannerTimer=setTimeout(()=>{if(screenAlive&&topBannerEl)topBannerEl.classList.add('hidden')},3000);
- };
- const dismissBioWithCancelNotice=(msg='Fingerprint authentication cancelled.')=>{
-  bioDismissed=true;
-  if(bioBackdrop)bioBackdrop.classList.add('hidden');
-  showTopBanner(msg);
- };
- const runBiometricAttempt=async(fromUserGesture=false)=>{
-  if(!screenAlive||bioDismissed||authPromptInProgress)return;
-  if(bioStatus)bioStatus.textContent='';
-  const res=await triggerHardwareBiometric();
-  if(!screenAlive||bioDismissed)return;
-  if(res.ok){
-   if(bioBackdrop)bioBackdrop.classList.add('hidden');
-   unlockAndProceed();
-   return;
-  }
-  if(!fromUserGesture&&res.name==='NotAllowedError'){
-   if(bioStatus)bioStatus.textContent='Tap the fingerprint sensor icon to verify or tap Cancel for PIN.';
-   return;
-  }
-  if(res.name==='NotSupportedError'){
-   bioDismissed=true;
-   if(bioBackdrop)bioBackdrop.classList.add('hidden');
-   return;
-  }
-  if(fromUserGesture&&(res.name==='NotAllowedError'||res.name==='AbortError')){
-   dismissBioWithCancelNotice('Fingerprint authentication cancelled.');
-   return;
-  }
-  if(bioStatus)bioStatus.textContent=res.message||'Fingerprint not recognized. Try again or tap Cancel.';
- };
-
- if(bioCancel)bioCancel.onclick=()=>dismissBioWithCancelNotice('Fingerprint authentication cancelled.');
- if(bioSensor)bioSensor.onclick=()=>runBiometricAttempt(true);
 
  const closeResetModal=()=>{
   if(resetBg)resetBg.classList.add('hidden');
@@ -3462,24 +3413,27 @@ function showAuthScreen(onUnlocked){
  authKeydownHandler=(e)=>{
   if(!screenAlive)return;
   if(resetBg&&!resetBg.classList.contains('hidden'))return;
-  if(bioBackdrop&&!bioBackdrop.classList.contains('hidden'))return;
   if(/^\d$/.test(e.key)){pushDigit(e.key);return}
   if(e.key==='Backspace'){popDigit();return}
   if(e.key==='Enter'){submitPin()}
  };
  window.addEventListener('keydown',authKeydownHandler);
 
- ensurePinInitialized().then(async()=>{
-  if(!screenAlive)return;
-  const bioAvail=await isPlatformBiometricAvailable();
-  if(!screenAlive)return;
-  if(bioAvail&&!bioDismissed){
-   if(bioBackdrop)bioBackdrop.classList.remove('hidden');
-   runBiometricAttempt(false);
-  }else{
-   if(bioBackdrop)bioBackdrop.classList.add('hidden');
-  }
- });
+ // Immediately invoke Android's native WebAuthn biometric prompt on launch if enrolled (or supported)
+ ensurePinInitialized();
+ if(getStoredBioCred()){
+  isPlatformBiometricAvailable().then(async avail=>{
+   if(!avail||!screenAlive||authPromptInProgress)return;
+   const t0=Date.now();
+   const res=await triggerHardwareBiometric();
+   if(!screenAlive)return;
+   if(res.ok){
+    unlockAndProceed();
+   }else if(res.name==='AbortError'||(res.name==='NotAllowedError'&&(Date.now()-t0)>120)){
+    showTopBanner('Fingerprint authentication cancelled.');
+   }
+  });
+ }
 }
 function showLpuSplash(){
   hideInstallBar();
