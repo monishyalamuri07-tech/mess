@@ -1026,7 +1026,7 @@ const EMBEDDED_ACCEPTED_VIDEO='data:video/mp4;base64,AAAAIGZ0eXBpc29tAAACAGlzb21
 const DEFAULT_PHOTO='student.jpg';
 const DEFAULT_PROFILE={name:'Ayush M',id:'12434322',mess:'Mess BH-4',program:'P132:B.Tech. (Computer Science and Engineering)(2022)',father:'Mahesh KC (9483746197)',mother:'Reetha(7013679290)',hostel:'Boys Hostel-04-B511-Bed C Mess',accent:'#360056',photo:DEFAULT_PHOTO};
 let profile=null, selectedMeal='Lunch', activeStream=null, passTimer=null, dtTimer=null, acceptedRaf=null, dashSkeletonTimer=null, dashSkeletonPending=false;
-let authUnlocked=false, authPromptInProgress=false, filePickerInProgress=false, authBackgroundAt=0, authKeydownHandler=null, authPendingAction=null, launchBioAttempted=false;
+let authUnlocked=false, authInitialized=false, activeAuthSession=null, authPromptInProgress=false, filePickerInProgress=false, authBackgroundAt=0, authKeydownHandler=null, authPendingAction=null, launchBioAttempted=false;
 function clearPassRuntime(){
   stopCamera();
   if(dashSkeletonTimer){clearTimeout(dashSkeletonTimer);dashSkeletonTimer=null}
@@ -1703,7 +1703,7 @@ function formatParentContact(name,phone){
   return ph ? (n ? `${n} (${ph})` : `(${ph})`) : n;
 }
 function showForm(skipHistory){
- if(!authUnlocked){requireAuth(()=>showForm(skipHistory));return;}
+ if(!isAuthSessionActive()){requireAuth(()=>showForm(skipHistory));return;}
  hideInstallBar();
  const canGoBack=!!profile;
  if(canGoBack && typeof setAppRoute==='function') setAppRoute('edit-profile',{skipHistory:!!skipHistory});
@@ -1909,7 +1909,7 @@ function attachFeedbackHandlers(){
   };
 }
 function showMealHistory(skipHistory){
- if(!authUnlocked){requireAuth(()=>showMealHistory(skipHistory));return;}
+ if(!isAuthSessionActive()){requireAuth(()=>showMealHistory(skipHistory));return;}
  if(typeof resetProfileTapCounters==='function') resetProfileTapCounters(false);
  clearPassRuntime();
  hideInstallBar();
@@ -1925,7 +1925,7 @@ function showMealHistory(skipHistory){
  </div>`;
 }
  async function showCoupon(skipHistory){
- if(!authUnlocked){requireAuth(()=>showCoupon(skipHistory));return;}
+ if(!isAuthSessionActive()){requireAuth(()=>showCoupon(skipHistory));return;}
  if(typeof cancelLpuProfileLoader==='function') cancelLpuProfileLoader();
  if(typeof resetProfileTapCounters==='function') resetProfileTapCounters(false);
  clearPassRuntime();
@@ -2035,7 +2035,7 @@ function decodeQrFromImageFile(file,onResult){
  img.src=url;
 }
 async function showScanner(){
- if(!authUnlocked){requireAuth(()=>showCoupon());return;}
+ if(!isAuthSessionActive()){requireAuth(()=>showCoupon());return;}
  hideInstallBar();
  stopCamera();
  setAppRoute('scanner');
@@ -2766,7 +2766,7 @@ function initDuplicateWarningAnimation(canvas){
  acceptedRaf=requestAnimationFrame(drawFrame);
 }
 function showPass(skipHistory,replaceFromScanner,passOptions){
- if(!authUnlocked){requireAuth(()=>showPass(skipHistory,replaceFromScanner,passOptions));return;}
+ if(!isAuthSessionActive()){requireAuth(()=>showPass(skipHistory,replaceFromScanner,passOptions));return;}
  hideInstallBar();
  clearPassRuntime();
  profile=getProfile();
@@ -3176,8 +3176,81 @@ function lpuDrawerSvg(name){
 const AUTH_PIN_KEY='lpuAuthPinV1';
 const AUTH_BIO_KEY='lpuAuthWebAuthnV1';
 const AUTH_BIO_SKIP_KEY='lpuAuthBioSkippedV1';
+const AUTH_SESSION_KEY='lpuAuthSessionV1';
+const AUTH_BG_KEY='lpuAuthBgAtV1';
+const AUTH_SESSION_TTL_MS=12*60*60*1000;
 const DEFAULT_PIN='000000';
 const BG_LOCK_TIMEOUT_MS=30000;
+function readStoredAuthSession(){
+ try{
+  const raw=sessionStorage.getItem(AUTH_SESSION_KEY);
+  if(!raw) return null;
+  const parsed=JSON.parse(raw);
+  if(!parsed || typeof parsed!=='object') return null;
+  if(typeof parsed.token!=='string' || parsed.token.length<16) return null;
+  if(typeof parsed.issuedAt!=='number' || !Number.isFinite(parsed.issuedAt)) return null;
+  if(typeof parsed.expiresAt!=='number' || !Number.isFinite(parsed.expiresAt)) return null;
+  const now=Date.now();
+  if(parsed.issuedAt>now+60000 || parsed.expiresAt<=now) return null;
+  return parsed;
+ }catch(e){return null}
+}
+function clearAuthSession(){
+ activeAuthSession=null;
+ authUnlocked=false;
+ try{sessionStorage.removeItem(AUTH_SESSION_KEY);sessionStorage.removeItem(AUTH_BG_KEY)}catch(e){}
+}
+function persistAuthSession(method){
+ const now=Date.now();
+ const existing=readStoredAuthSession();
+ const token=(existing && existing.token) || bytesToHex(randomBytes(16));
+ const sessionObj={
+  token,
+  method:method==='biometric'?'biometric':'pin',
+  issuedAt:now,
+  expiresAt:now+AUTH_SESSION_TTL_MS
+ };
+ activeAuthSession=sessionObj;
+ authUnlocked=true;
+ authInitialized=true;
+ try{sessionStorage.setItem(AUTH_SESSION_KEY,JSON.stringify(sessionObj));sessionStorage.removeItem(AUTH_BG_KEY)}catch(e){}
+ return sessionObj;
+}
+function hasValidAuthSession(){
+ const stored=readStoredAuthSession();
+ if(!stored) return false;
+ if(activeAuthSession && activeAuthSession.token!==stored.token) return false;
+ activeAuthSession=stored;
+ return true;
+}
+function initializeAuthSession(){
+ authInitialized=true;
+ let bgAt=0;
+ try{bgAt=Number(sessionStorage.getItem(AUTH_BG_KEY)||'0')}catch(e){}
+ if(bgAt>0 && (Date.now()-bgAt)>=BG_LOCK_TIMEOUT_MS){
+  clearAuthSession();
+  return false;
+ }
+ try{sessionStorage.removeItem(AUTH_BG_KEY)}catch(e){}
+ const stored=readStoredAuthSession();
+ if(!stored){
+  clearAuthSession();
+  return false;
+ }
+ activeAuthSession=stored;
+ authUnlocked=true;
+ launchBioAttempted=true;
+ return true;
+}
+function isAuthSessionActive(){
+ if(!authInitialized) initializeAuthSession();
+ if(!authUnlocked) return false;
+ if(!hasValidAuthSession()){
+  clearAuthSession();
+  return false;
+ }
+ return true;
+}
 function bytesToHex(u8){return Array.from(u8,b=>b.toString(16).padStart(2,'0')).join('')}
 function hexToBytes(hex){const s=String(hex||'');const out=new Uint8Array(Math.floor(s.length/2));for(let i=0;i<out.length;i++)out[i]=parseInt(s.slice(i*2,i*2+2),16)||0;return out}
 function randomBytes(len){const b=new Uint8Array(len);if(typeof crypto!=='undefined'&&crypto&&typeof crypto.getRandomValues==='function'){crypto.getRandomValues(b)}else{for(let i=0;i<len;i++)b[i]=Math.floor(Math.random()*256)}return b}
@@ -3388,14 +3461,14 @@ async function triggerNativeBiometricBridge(){
 }
 function requireAuth(onAuthorized){
  const cb=typeof onAuthorized==='function'?onAuthorized:(()=>showLpuHome('dashboard'));
- if(authUnlocked){cb();return true}
+ if(isAuthSessionActive()){cb();return true}
  if(document.getElementById('authScreen'))return false;
  authPendingAction=cb;
  showAuthScreen(cb);
  return false;
 }
 function showAuthScreen(onUnlocked){
- if(authUnlocked){
+ if(isAuthSessionActive()){
   if(typeof onUnlocked==='function') onUnlocked();
   return;
  }
@@ -3498,10 +3571,10 @@ function showAuthScreen(onUnlocked){
   if(bioBannerTimer)clearTimeout(bioBannerTimer);
   bioBannerTimer=setTimeout(()=>{if(screenAlive&&topBannerEl)topBannerEl.classList.add('hidden')},3000);
  };
- const unlockAndProceed=()=>{
+ const unlockAndProceed=(method)=>{
   if(!screenAlive)return;
   screenAlive=false;
-  authUnlocked=true;
+  persistAuthSession(method||'pin');
   authBackgroundAt=0;
   dashSkeletonPending=true;
   if(bioBannerTimer){clearTimeout(bioBannerTimer);bioBannerTimer=null}
@@ -3541,7 +3614,7 @@ function showAuthScreen(onUnlocked){
   if(ok){
    setMsg('');
    launchBioAttempted=true;
-   unlockAndProceed();
+   unlockAndProceed('pin');
   }else{
    entered='';
    renderPins(true);
@@ -3632,7 +3705,7 @@ function showAuthScreen(onUnlocked){
    const res=await triggerNativeBiometricBridge();
    if(!screenAlive||authUnlocked)return;
    if(res.ok){
-    unlockAndProceed();
+    unlockAndProceed('biometric');
    }else if(res.name==='AbortError'||(res.name==='NotAllowedError'&&(Date.now()-t0)>120)){
     showTopBanner('Fingerprint authentication cancelled.');
    }
@@ -3661,6 +3734,25 @@ function closeLpuDrawer(fromInternal){
   if(dr)dr.classList.remove('open');
   updateInstallBarVisibility();
   if(!fromInternal) popOverlayState('drawer');
+}
+function logoutLpuApp(){
+  closeLpuDrawer(true);
+  clearAuthSession();
+  clearPassRuntime();
+  if(typeof cancelLpuProfileLoader==='function') cancelLpuProfileLoader();
+  dashSkeletonPending=false;
+  launchBioAttempted=false;
+  try{
+    sessionStorage.removeItem('messPassActive');
+    sessionStorage.removeItem('messPassVerificationCode');
+    sessionStorage.removeItem('messPassScanMeta');
+    sessionStorage.removeItem('lpuCurrentRoute');
+    sessionStorage.removeItem('lpuInfoShown');
+    sessionStorage.removeItem('lpuHostelEditUnlocked');
+  }catch(e){}
+  lpuTab='dashboard';
+  currentAppRoute='';
+  showAuthScreen(()=>showLpuHome('dashboard',true));
 }
 function closeLpuInfoModal(fromInternal){
   const m=document.getElementById('lpuInfoModal');
@@ -3706,7 +3798,7 @@ function handleLpuRoute(id,skipHistory){
   openLpuSubpage(String(id),`<div class="lpu-card-list"><div class="lpu-card-box"><h4>${esc(String(id))}</h4><p>No pending records found for ${esc(profile.name)} (${esc(profile.id)}).</p><div class="lpu-card-meta">${esc(profile.program)}</div></div></div>`,'', 'item/'+encodeURIComponent(String(id)), sh);
 }
 function renderAppRoute(route,skipHistory){
-  if(!authUnlocked){requireAuth(()=>renderAppRoute(route,skipHistory));return;}
+  if(!isAuthSessionActive()){requireAuth(()=>renderAppRoute(route,skipHistory));return;}
   if(typeof cancelLpuProfileLoader==='function') cancelLpuProfileLoader();
   const r=String(route||'dashboard').replace(/^#/,'').trim()||'dashboard';
   if(r==='pass'){showPass(!!skipHistory);return}
@@ -3722,7 +3814,7 @@ function renderAppRoute(route,skipHistory){
   handleLpuRoute(r,!!skipHistory);
 }
 function showLpuHome(tab,skipHistory){
-  if(!authUnlocked){requireAuth(()=>showLpuHome(tab,skipHistory));return;}
+  if(!isAuthSessionActive()){requireAuth(()=>showLpuHome(tab,skipHistory));return;}
   if(typeof cancelLpuProfileLoader==='function') cancelLpuProfileLoader();
   if(typeof resetProfileTapCounters==='function') resetProfileTapCounters(false);
   clearPassRuntime();
@@ -3853,7 +3945,7 @@ function showLpuHome(tab,skipHistory){
       <div class="lpu-drawer-list" id="lpuDrawerList">
         ${LPU_DRAWER_ITEMS.map(item=>`<button class="lpu-drawer-item" data-name="${esc(item.toLowerCase())}" type="button" onclick="handleLpuRoute('${esc(item)}')"><span class="lpu-drawer-ico">${lpuDrawerSvg(item)}</span><span>${esc(item)}</span></button>`).join('')}
       </div>
-      <div class="lpu-drawer-foot"><button class="lpu-logout-btn" type="button" onclick="closeLpuDrawer()">LOGOUT ↪</button></div>
+      <div class="lpu-drawer-foot"><button class="lpu-logout-btn" type="button" onclick="logoutLpuApp()">LOGOUT ↪</button></div>
     </aside>
     <div class="lpu-modal-bg" id="lpuInfoModal">
       <div class="lpu-info-modal">
@@ -3899,7 +3991,7 @@ function filterLpuDrawer(q){
   });
 }
 function openLpuSubpage(title,innerHtml,rightBtnHtml,routeId,skipHistory){
-  if(!authUnlocked){requireAuth(()=>showLpuHome('dashboard',true));return;}
+  if(!isAuthSessionActive()){requireAuth(()=>showLpuHome('dashboard',true));return;}
   if(dashSkeletonTimer){clearTimeout(dashSkeletonTimer);dashSkeletonTimer=null}
   if(typeof cancelLpuProfileLoader==='function' && !String(innerHtml||'').includes('id="lpuProfileLoader"')) cancelLpuProfileLoader();
   if(typeof resetProfileTapCounters==='function' && routeId!=='profile' && routeId!=='lpu-profile-edit') resetProfileTapCounters(false);
@@ -4148,7 +4240,7 @@ function getProfileSkeletonHtml(){
     </div>`;
 }
 function openMessFoodScannerWithLoader(){
-  if(!authUnlocked){requireAuth(()=>openMessFoodScannerWithLoader());return;}
+  if(!isAuthSessionActive()){requireAuth(()=>openMessFoodScannerWithLoader());return;}
   cancelLpuProfileLoader();
   const seq=lpuProfileLoadSeq;
   closeLpuDrawer(true);
@@ -4170,7 +4262,7 @@ function openMessFoodScannerWithLoader(){
   });
 }
 function openLpuProfileWithLoader(){
-  if(!authUnlocked){requireAuth(()=>openLpuProfileWithLoader());return;}
+  if(!isAuthSessionActive()){requireAuth(()=>openLpuProfileWithLoader());return;}
   cancelLpuProfileLoader();
   const seq=lpuProfileLoadSeq;
   closeLpuDrawer(true);
@@ -4193,7 +4285,7 @@ function openLpuProfileWithLoader(){
   });
 }
 function openLpuProfile(skipHistory,noticeMsg){
-  if(!authUnlocked){requireAuth(()=>openLpuProfile(skipHistory,noticeMsg));return;}
+  if(!isAuthSessionActive()){requireAuth(()=>openLpuProfile(skipHistory,noticeMsg));return;}
   cancelLpuProfileLoader();
   let sessionUnlocked=false;
   try{sessionUnlocked=sessionStorage.getItem('lpuHostelEditUnlocked')==='1'}catch(e){}
@@ -4324,7 +4416,7 @@ function onLpuHostelDetailsTap(){
   }
 }
 function openLpuProfileEditor(skipHistory,opts){
-  if(!authUnlocked){requireAuth(()=>openLpuProfileEditor(skipHistory,opts));return;}
+  if(!isAuthSessionActive()){requireAuth(()=>openLpuProfileEditor(skipHistory,opts));return;}
   cancelLpuProfileLoader();
   closeLpuDrawer(true);
   let sessionUnlocked=false;
@@ -4566,11 +4658,12 @@ hydrateMealConsumptionStore();
 ensurePinInitialized();
 hydrateProfilePhotoStore();
 {
+  const sessionValid=initializeAuthSession();
   let activePass=null;
   try{activePass=JSON.parse(sessionStorage.getItem('messPassActive')||'null')}catch(e){}
   const hashRoute=getHashRoute();
   let savedRoute='';
-  try{savedRoute=sessionStorage.getItem('lpuSplashDone')?(sessionStorage.getItem('lpuCurrentRoute')||''):''}catch(e){}
+  try{savedRoute=(sessionValid || sessionStorage.getItem('lpuSplashDone'))?(sessionStorage.getItem('lpuCurrentRoute')||''):''}catch(e){}
   const bootRoute=hashRoute||savedRoute;
   let postAuthRoute=()=>showLpuHome('dashboard',true);
   if(activePass || bootRoute==='pass'){
@@ -4579,7 +4672,9 @@ hydrateProfilePhotoStore();
   }else if(bootRoute){
     postAuthRoute=()=>renderAppRoute(bootRoute,true);
   }
-  if(sessionStorage.getItem('lpuSplashDone')){
+  if(sessionValid){
+    postAuthRoute();
+  }else if(sessionStorage.getItem('lpuSplashDone')){
     requireAuth(postAuthRoute);
   }else{
     hideInstallBar();
@@ -4619,7 +4714,7 @@ function syncOverlaysFromState(targetOverlay){
 
 window.addEventListener('popstate',e=>{
   clearPassRuntime();
-  if(!authUnlocked){
+  if(!isAuthSessionActive()){
     if(!document.getElementById('authScreen')) requireAuth(()=>showLpuHome('dashboard',true));
     return;
   }
@@ -4636,13 +4731,18 @@ window.addEventListener('popstate',e=>{
 
 document.addEventListener('visibilitychange',()=>{
   if(document.visibilityState==='hidden'){
-    if(authUnlocked && !authPromptInProgress && !filePickerInProgress && !activeStream){
-      authBackgroundAt=Date.now();
+    if(isAuthSessionActive() && !authPromptInProgress && !filePickerInProgress && !activeStream){
+      const now=Date.now();
+      authBackgroundAt=now;
+      try{sessionStorage.setItem(AUTH_BG_KEY,String(now))}catch(e){}
     }
   }else if(document.visibilityState==='visible'){
     filePickerInProgress=false;
-    if(authUnlocked && authBackgroundAt>0 && (Date.now()-authBackgroundAt)>=BG_LOCK_TIMEOUT_MS){
-      authUnlocked=false;
+    let hiddenAt=authBackgroundAt;
+    if(!hiddenAt){try{hiddenAt=Number(sessionStorage.getItem(AUTH_BG_KEY)||'0')}catch(e){}}
+    try{sessionStorage.removeItem(AUTH_BG_KEY)}catch(e){}
+    if(authUnlocked && hiddenAt>0 && (Date.now()-hiddenAt)>=BG_LOCK_TIMEOUT_MS){
+      clearAuthSession();
       authBackgroundAt=0;
       clearPassRuntime();
       requireAuth(()=>showLpuHome(lpuTab||'dashboard',true));
