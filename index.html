@@ -1103,6 +1103,13 @@ function isValidPhotoValue(val){
   if(s===DEFAULT_PHOTO||s.startsWith('./')||s.startsWith('http://')||s.startsWith('https://')) return true;
   return s.startsWith('data:image/')&&s.length>48;
 }
+function cleanMessDisplayName(raw){
+  let s=String(raw||'').trim();
+  if(!s) return DEFAULT_PROFILE.mess;
+  const prefixMatch=s.match(/^[A-Za-z0-9_-]{2,20}\s*[:;]\s*(.+)$/);
+  if(prefixMatch && prefixMatch[1]) s=prefixMatch[1].trim();
+  return s || DEFAULT_PROFILE.mess;
+}
 function resolveProfilePhoto(rawPhoto){
   if(isValidPhotoValue(rawPhoto)) return String(rawPhoto).trim();
   if(isValidPhotoValue(memoryPhotoCache)) return memoryPhotoCache;
@@ -1125,7 +1132,7 @@ function syncProfilePhotoDom(photoSrc){
     });
   }catch(e){}
 }
-function getProfile(){try{const saved=localStorage.getItem(KEY);if(saved){const parsed=JSON.parse(saved);let migratedFlag='';try{migratedFlag=localStorage.getItem('messAccentMigratedV58')||''}catch(e){}if(migratedFlag!=='1'){try{localStorage.setItem('messAccentMigratedV58','1')}catch(e){}if(!parsed.accent||parsed.accent==='#1b4f1b'||parsed.accent==='#062506'||parsed.accent==='#689291'){parsed.accent='#360056';saveProfile(parsed);}}const photo=resolveProfilePhoto(parsed.photo);if(isValidPhotoValue(photo)&&photo!==DEFAULT_PHOTO)memoryPhotoCache=photo;return {...parsed,photo};}for(const k of ['messPassProfileV13','messPassProfileV12','messPassProfileV11','messPassProfileV10']){const old=localStorage.getItem(k);if(old){const parsed=JSON.parse(old);const migrated={...DEFAULT_PROFILE,...parsed,accent:(!parsed.accent||parsed.accent==='#1b4f1b'||parsed.accent==='#062506'||parsed.accent==='#689291')?'#360056':parsed.accent,photo:resolveProfilePhoto(parsed.photo)};try{localStorage.setItem('messAccentMigratedV58','1')}catch(e){}saveProfile(migrated);return migrated}}}catch(e){}return {...DEFAULT_PROFILE,photo:resolveProfilePhoto('')}}
+function getProfile(){try{const saved=localStorage.getItem(KEY);if(saved){const parsed=JSON.parse(saved);let dirty=false;let migratedFlag='';try{migratedFlag=localStorage.getItem('messAccentMigratedV58')||''}catch(e){}if(migratedFlag!=='1'){try{localStorage.setItem('messAccentMigratedV58','1')}catch(e){}if(!parsed.accent||parsed.accent==='#1b4f1b'||parsed.accent==='#062506'||parsed.accent==='#689291'){parsed.accent='#360056';dirty=true;}}if(parsed.mess && /^[A-Za-z0-9_-]{2,20}\s*[:;]\s*/.test(String(parsed.mess).trim())){if(parsed.lpuAllocatedMess===undefined){parsed.lpuAllocatedMess=parsed.mess;}parsed.mess=cleanMessDisplayName(parsed.mess);dirty=true;}if(dirty)saveProfile(parsed);const photo=resolveProfilePhoto(parsed.photo);if(isValidPhotoValue(photo)&&photo!==DEFAULT_PHOTO)memoryPhotoCache=photo;return {...parsed,photo};}for(const k of ['messPassProfileV13','messPassProfileV12','messPassProfileV11','messPassProfileV10']){const old=localStorage.getItem(k);if(old){const parsed=JSON.parse(old);const migrated={...DEFAULT_PROFILE,...parsed,mess:cleanMessDisplayName(parsed.mess||DEFAULT_PROFILE.mess),accent:(!parsed.accent||parsed.accent==='#1b4f1b'||parsed.accent==='#062506'||parsed.accent==='#689291')?'#360056':parsed.accent,photo:resolveProfilePhoto(parsed.photo)};try{localStorage.setItem('messAccentMigratedV58','1')}catch(e){}saveProfile(migrated);return migrated}}}catch(e){}return {...DEFAULT_PROFILE,photo:resolveProfilePhoto('')}}
 function saveProfile(p){
   const resolvedPhoto=resolveProfilePhoto(p&&p.photo);
   const nextProfile={...(p||DEFAULT_PROFILE),photo:resolvedPhoto};
@@ -2842,12 +2849,12 @@ function showPass(skipHistory,replaceFromScanner,passOptions){
           </div>
           <div class="right-col">
             <div class="meal-title" id="mealTitle">${esc(mealDisplay)}</div>
-            <div class="line">${esc(profile.mess)}</div>
+            <div class="line">${esc(cleanMessDisplayName(profile.mess))}</div>
           </div>
         </div>
       </div>
       <div class="course">${esc(cleanProfileField(profile.program))}</div>
-      <div class="assigned-mess">Your Assigned Mess - ${esc(cleanProfileField(profile.mess))}</div>
+      <div class="assigned-mess">Your Assigned Mess - ${esc(cleanMessDisplayName(profile.mess))}</div>
       <div class="dt-row">
         <div class="date" id="dateText"></div>
         <div class="time" id="timeText"></div>
@@ -2945,6 +2952,9 @@ ${getFeedbackModalMarkup()}
      el.textContent=1;
      clearInterval(passTimer);
      passTimer=null;
+     try{sessionStorage.removeItem('messPassActive')}catch(e){}
+     showCoupon(true);
+     if(typeof setAppRoute==='function') setAppRoute('coupon',{replace:true});
    } else {
      el.textContent=sec;
    }
@@ -4197,7 +4207,9 @@ function openLpuProfile(skipHistory,noticeMsg){
   const admSession=cleanProfileField(profile.admissionSession,batchYear+'-1');
   const sectionCode=cleanProfileField(profile.section,batchYear==='2023'?'K2P23PE':'K2P22PE');
   const tpcInfo=cleanProfileField(profile.tpc,'20339::Dr. Usha Mittal (01824520140)');
+  const hostelInfo=cleanProfileField(profile.lpuHostel!==undefined&&profile.lpuHostel!==''?profile.lpuHostel:profile.hostel);
   const wardenInfo=cleanProfileField(profile.warden,'34878::Sunil Sain (9888598087)');
+  const allocatedMessInfo=cleanProfileField(profile.lpuAllocatedMess!==undefined&&profile.lpuAllocatedMess!==''?profile.lpuAllocatedMess:profile.mess);
   const permAddress=cleanProfileField(profile.permanentAddress!==undefined&&profile.permanentAddress!==''?profile.permanentAddress:profile.address,'Not provided');
   const corrAddress=cleanProfileField(profile.correspondenceAddress!==undefined&&profile.correspondenceAddress!==''?profile.correspondenceAddress:(profile.parentAddress||''),'Not provided');
   const contactNo=cleanProfileField(profile.contact!==undefined&&profile.contact!==''?profile.contact:(profile.phone||''),'Not provided');
@@ -4245,9 +4257,9 @@ function openLpuProfile(skipHistory,noticeMsg){
             <button type="button" id="openUnlockedUpdateProfileBtn" onclick="openLpuProfileEditor()" style="border:0;background:transparent;color:#c2410c;font-size:12.5px;font-weight:700;text-decoration:underline;cursor:pointer;padding:2px 4px;white-space:nowrap">Update Profile</button>
           </div>
           ${noticeMsg?`<div id="lpuProfileSavedBanner" style="margin-bottom:10px;padding:8px 12px;border-radius:8px;background:#eaf7ea;border:1px solid #8fd18f;color:#1b5e20;font-size:13px;font-weight:600">${esc(noticeMsg)}</div>`:''}
-          <div class="lpu-prof-row"><strong>Hostel</strong><span>${esc(cleanProfileField(profile.hostel))}</span></div>
+          <div class="lpu-prof-row"><strong>Hostel</strong><span>${esc(hostelInfo)}</span></div>
           <div class="lpu-prof-row"><strong>Warden</strong><span>${esc(wardenInfo)}</span></div>
-          <div class="lpu-prof-row"><strong>Allocated Mess</strong><span>${esc(cleanProfileField(profile.mess))}</span></div>
+          <div class="lpu-prof-row"><strong>Allocated Mess</strong><span>${esc(allocatedMessInfo)}</span></div>
         </div>
       </div>
     </div>
@@ -4258,7 +4270,7 @@ function openLpuProfile(skipHistory,noticeMsg){
           <img src="${makeQR()}" alt="QR" onerror="handleQRError(this)" style="width:200px;height:200px;display:block;margin:0 auto 14px">
           <div class="lpu-prof-row" style="text-align:left"><strong>Name:</strong><span>${esc(profile.name)}</span></div>
           <div class="lpu-prof-row" style="text-align:left"><strong>Program:</strong><span>${esc(profile.program)}</span></div>
-          <div class="lpu-prof-row" style="text-align:left"><strong>Hostel:</strong><span>${esc(profile.hostel)}</span></div>
+          <div class="lpu-prof-row" style="text-align:left"><strong>Hostel:</strong><span>${esc(hostelInfo)}</span></div>
         </div>
       </div>
     </div>`,
@@ -4339,9 +4351,9 @@ function openLpuProfileEditor(skipHistory,opts){
   const admSession=cleanProfileField(cur.admissionSession,batchYear+'-1');
   const sectionCode=cleanProfileField(cur.section,batchYear==='2023'?'K2P23PE':'K2P22PE');
   const tpcInfo=cleanProfileField(cur.tpc,'20339::Dr. Usha Mittal (01824520140)');
-  const hostelVal=cleanProfileField(cur.hostel);
+  const hostelVal=cleanProfileField(cur.lpuHostel!==undefined&&cur.lpuHostel!==''?cur.lpuHostel:cur.hostel);
   const wardenVal=cleanProfileField(cur.warden,'34878::Sunil Sain (9888598087)');
-  const messVal=cleanProfileField(cur.mess);
+  const messVal=cleanProfileField(cur.lpuAllocatedMess!==undefined&&cur.lpuAllocatedMess!==''?cur.lpuAllocatedMess:cur.mess);
   const stdGenderOpts=['Male','Female','Other'];
   const customGenderOpt=(genderVal && !stdGenderOpts.includes(genderVal))?`<option value="${esc(genderVal)}" selected>${esc(genderVal)}</option>`:'';
   const hostelBlock=`
@@ -4455,9 +4467,9 @@ function openLpuProfileEditor(skipHistory,opts){
         if(errEl){errEl.textContent='Hostel, Warden, and Allocated Mess cannot be empty.';errEl.style.display='block';}
         return;
       }
-      updated.hostel=nextHostel;
+      updated.lpuHostel=nextHostel;
       updated.warden=nextWarden;
-      updated.mess=nextMess;
+      updated.lpuAllocatedMess=nextMess;
       if(saveProfile(updated)){
         resetProfileTapCounters(false);
         setAppRoute('profile',{replace:true});
