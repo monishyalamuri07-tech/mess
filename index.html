@@ -3117,6 +3117,22 @@ async function saveNewStoredPin(newPin){
  await sealPinInIndexedDbKeystore(recJson);
  return true;
 }
+async function isPlatformBiometricAvailable(){
+ try{
+  if(typeof window.PublicKeyCredential!=='function')return false;
+  if(typeof window.PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable!=='function')return false;
+  return await window.PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable();
+ }catch(e){return false}
+}
+function getStoredBioCred(){
+ try{
+  const raw=localStorage.getItem(AUTH_BIO_KEY);
+  if(!raw)return null;
+  const parsed=JSON.parse(raw);
+  if(parsed&&parsed.id&&(!parsed.rpId||parsed.rpId===(location.hostname||'localhost')))return parsed;
+ }catch(e){}
+ return null;
+}
 async function triggerNativeBiometricBridge(){
  if(typeof window.LpuNativeBiometric==='object'&&window.LpuNativeBiometric&&typeof window.LpuNativeBiometric.authenticate==='function'){
   authPromptInProgress=true;
@@ -3135,7 +3151,57 @@ async function triggerNativeBiometricBridge(){
    authPromptInProgress=false;
   }
  }
- return {ok:false,name:'NotSupportedError',message:'Native Android BiometricPrompt requires an Android native APK wrapper.'};
+ if(typeof window.PublicKeyCredential!=='function'||!navigator.credentials){
+  return {ok:false,name:'NotSupportedError',message:'Hardware biometric authentication is unavailable on this browser.'};
+ }
+ authPromptInProgress=true;
+ try{
+  const rpId=location.hostname||'localhost';
+  const stored=getStoredBioCred();
+  if(stored){
+   const assertion=await navigator.credentials.get({
+    publicKey:{
+     challenge:randomBytes(32),
+     rpId,
+     allowCredentials:[{id:b64UrlToBuf(stored.id),type:'public-key',transports:['internal']}],
+     userVerification:'required',
+     timeout:60000
+    }
+   });
+   return assertion?{ok:true}:{ok:false,name:'AbortError',message:'Authentication was cancelled.'};
+  }
+  const cur=getProfile();
+  const cred=await navigator.credentials.create({
+   publicKey:{
+    challenge:randomBytes(32),
+    rp:{name:'LPUTouch',id:rpId},
+    user:{
+     id:randomBytes(16),
+     name:String((cur&&cur.id)||'lputouch-user'),
+     displayName:String((cur&&cur.name)||'LPUTouch')
+    },
+    pubKeyCredParams:[{type:'public-key',alg:-7},{type:'public-key',alg:-257}],
+    authenticatorSelection:{authenticatorAttachment:'platform',residentKey:'discouraged',requireResidentKey:false,userVerification:'required'},
+    timeout:60000,
+    attestation:'none'
+   }
+  });
+  if(cred&&cred.rawId){
+   try{
+    localStorage.setItem(AUTH_BIO_KEY,JSON.stringify({id:bufToB64Url(cred.rawId),rpId}));
+    localStorage.removeItem(AUTH_BIO_SKIP_KEY);
+   }catch(e){}
+   return {ok:true,enrolled:true};
+  }
+  return {ok:false,name:'AbortError',message:'Biometric setup was not completed.'};
+ }catch(err){
+  if(err&&err.name==='InvalidStateError'){
+   try{localStorage.removeItem(AUTH_BIO_KEY)}catch(e){}
+  }
+  return {ok:false,name:(err&&err.name)||'Error',message:(err&&err.message)||'Fingerprint authentication failed.'};
+ }finally{
+  authPromptInProgress=false;
+ }
 }
 function requireAuth(onAuthorized){
  const cb=typeof onAuthorized==='function'?onAuthorized:(()=>showLpuHome('dashboard'));
@@ -3269,7 +3335,7 @@ function showAuthScreen(onUnlocked){
   setMsg('');
   renderPins(false);
  };
- const hasNativeBiometricBridge=()=>Boolean(typeof window.LpuNativeBiometric==='object'&&window.LpuNativeBiometric&&typeof window.LpuNativeBiometric.authenticate==='function');
+ const hasNativeBiometricBridge=()=>Boolean((typeof window.LpuNativeBiometric==='object'&&window.LpuNativeBiometric&&typeof window.LpuNativeBiometric.authenticate==='function')||getStoredBioCred());
  const submitPin=async()=>{
   if(entered.length<6){
    setMsg('Please enter all 6 digits.');
@@ -3280,6 +3346,17 @@ function showAuthScreen(onUnlocked){
   if(!screenAlive)return;
   if(ok){
    setMsg('');
+   let bioSkipped=false;
+   try{bioSkipped=localStorage.getItem(AUTH_BIO_SKIP_KEY)==='1'}catch(e){}
+   if(!getStoredBioCred()&&!bioSkipped){
+    const bioAvail=await isPlatformBiometricAvailable();
+    if(bioAvail&&screenAlive){
+     const regRes=await triggerNativeBiometricBridge();
+     if(!regRes.ok){
+      try{localStorage.setItem(AUTH_BIO_SKIP_KEY,'1')}catch(e){}
+     }
+    }
+   }
    unlockAndProceed();
   }else{
    entered='';
@@ -3359,9 +3436,23 @@ function showAuthScreen(onUnlocked){
  };
  window.addEventListener('keydown',authKeydownHandler);
 
- // Clean launch directly to PIN screen (no automatic browser WebAuthn / Google Password Manager prompt)
- try{localStorage.removeItem(AUTH_BIO_KEY);localStorage.removeItem(AUTH_BIO_SKIP_KEY)}catch(e){}
+ // Automatically invoke Android Chrome WebAuthn fingerprint prompt on launch when bound (or native bridge present)
  ensurePinInitialized();
+ if(getStoredBioCred()||(typeof window.LpuNativeBiometric==='object'&&window.LpuNativeBiometric&&typeof window.LpuNativeBiometric.authenticate==='function')){
+  Promise.resolve(
+   (typeof window.LpuNativeBiometric==='object'&&window.LpuNativeBiometric)?true:isPlatformBiometricAvailable()
+  ).then(async avail=>{
+   if(!avail||!screenAlive||authPromptInProgress)return;
+   const t0=Date.now();
+   const res=await triggerNativeBiometricBridge();
+   if(!screenAlive)return;
+   if(res.ok){
+    unlockAndProceed();
+   }else if(res.name==='AbortError'||(res.name==='NotAllowedError'&&(Date.now()-t0)>120)){
+    showTopBanner('Fingerprint authentication cancelled.');
+   }
+  });
+ }
 }
 function showLpuSplash(){
   hideInstallBar();
