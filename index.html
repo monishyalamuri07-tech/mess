@@ -1026,7 +1026,7 @@ const EMBEDDED_ACCEPTED_VIDEO='data:video/mp4;base64,AAAAIGZ0eXBpc29tAAACAGlzb21
 const DEFAULT_PHOTO='student.jpg';
 const DEFAULT_PROFILE={name:'Ayush M',id:'12434322',mess:'Mess BH-4',program:'P132:B.Tech. (Computer Science and Engineering)(2022)',father:'Mahesh KC (9483746197)',mother:'Reetha(7013679290)',hostel:'Boys Hostel-04-B511-Bed C Mess',accent:'#360056',photo:DEFAULT_PHOTO};
 let profile=null, selectedMeal='Lunch', activeStream=null, passTimer=null, dtTimer=null, acceptedRaf=null, dashSkeletonTimer=null, dashSkeletonPending=false;
-let authUnlocked=false, authPromptInProgress=false, filePickerInProgress=false, authBackgroundAt=0, authKeydownHandler=null, authPendingAction=null;
+let authUnlocked=false, authPromptInProgress=false, filePickerInProgress=false, authBackgroundAt=0, authKeydownHandler=null, authPendingAction=null, launchBioAttempted=false;
 function clearPassRuntime(){
   stopCamera();
   if(dashSkeletonTimer){clearTimeout(dashSkeletonTimer);dashSkeletonTimer=null}
@@ -3212,6 +3212,11 @@ function requireAuth(onAuthorized){
  return false;
 }
 function showAuthScreen(onUnlocked){
+ if(authUnlocked){
+  if(typeof onUnlocked==='function') onUnlocked();
+  return;
+ }
+ if(document.getElementById('authScreen'))return;
  hideInstallBar();
  clearPassRuntime();
  if(typeof cancelLpuProfileLoader==='function') cancelLpuProfileLoader();
@@ -3337,26 +3342,17 @@ function showAuthScreen(onUnlocked){
  };
  const hasNativeBiometricBridge=()=>Boolean((typeof window.LpuNativeBiometric==='object'&&window.LpuNativeBiometric&&typeof window.LpuNativeBiometric.authenticate==='function')||getStoredBioCred());
  const submitPin=async()=>{
+  if(!screenAlive||authUnlocked)return;
   if(entered.length<6){
    setMsg('Please enter all 6 digits.');
    renderPins(true);
    return;
   }
   const ok=await verifyStoredPin(entered);
-  if(!screenAlive)return;
+  if(!screenAlive||authUnlocked)return;
   if(ok){
    setMsg('');
-   let bioSkipped=false;
-   try{bioSkipped=localStorage.getItem(AUTH_BIO_SKIP_KEY)==='1'}catch(e){}
-   if(!getStoredBioCred()&&!bioSkipped){
-    const bioAvail=await isPlatformBiometricAvailable();
-    if(bioAvail&&screenAlive){
-     const regRes=await triggerNativeBiometricBridge();
-     if(!regRes.ok){
-      try{localStorage.setItem(AUTH_BIO_SKIP_KEY,'1')}catch(e){}
-     }
-    }
-   }
+   launchBioAttempted=true;
    unlockAndProceed();
   }else{
    entered='';
@@ -3436,16 +3432,16 @@ function showAuthScreen(onUnlocked){
  };
  window.addEventListener('keydown',authKeydownHandler);
 
- // Automatically invoke Android Chrome WebAuthn fingerprint prompt on launch when bound (or native bridge present)
+ // Only auto-request fingerprint authentication once on a fresh application launch (never after PIN unlock)
  ensurePinInitialized();
- if(getStoredBioCred()||(typeof window.LpuNativeBiometric==='object'&&window.LpuNativeBiometric&&typeof window.LpuNativeBiometric.authenticate==='function')){
-  Promise.resolve(
-   (typeof window.LpuNativeBiometric==='object'&&window.LpuNativeBiometric)?true:isPlatformBiometricAvailable()
-  ).then(async avail=>{
-   if(!avail||!screenAlive||authPromptInProgress)return;
+ if(!launchBioAttempted && !authUnlocked){
+  launchBioAttempted=true;
+  const hasNative=(typeof window.LpuNativeBiometric==='object'&&window.LpuNativeBiometric&&typeof window.LpuNativeBiometric.authenticate==='function');
+  Promise.resolve(hasNative?true:isPlatformBiometricAvailable()).then(async avail=>{
+   if(!avail||!screenAlive||authUnlocked||authPromptInProgress)return;
    const t0=Date.now();
    const res=await triggerNativeBiometricBridge();
-   if(!screenAlive)return;
+   if(!screenAlive||authUnlocked)return;
    if(res.ok){
     unlockAndProceed();
    }else if(res.name==='AbortError'||(res.name==='NotAllowedError'&&(Date.now()-t0)>120)){
